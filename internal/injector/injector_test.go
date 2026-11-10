@@ -70,6 +70,7 @@ func Test(t *testing.T) {
 			}
 			inj, inputFile := setupInjector(t, config.Code, config.ImportPath)
 			tmp := filepath.Dir(inputFile)
+			original := strings.TrimSpace(config.Code) + "\n"
 
 			// The fixture's input must be valid Go. The injector silently skips
 			// injection when the input does not type-check (it lets the go compiler
@@ -77,12 +78,19 @@ func Test(t *testing.T) {
 			// "<no changes>" snapshot and pass vacuously. Building the original
 			// input up front makes an invalid fixture fail the test itself.
 			runGo(t, tmp, "build", inputFile)
+			runGo(t, tmp, "vet", "./...")
 
 			res, resGoLang, err := inj.InjectFiles(gocontext.Background(), []string{inputFile}, config.Aspects)
 			require.NoError(t, err, "failed to inject file")
 
 			resFile, modified := res[inputFile]
 			if !modified {
+				injector.AssertFileLineInvariant(t, inj, injector.FileLineCheck{
+					Input:     inputFile,
+					Aspects:   config.Aspects,
+					Written:   []byte(original),
+					WrittenAs: inputFile,
+				})
 				golden.Assert(t, "<no changes>", filepath.Join(dirName, testName, "modified.go.snap"))
 				return
 			}
@@ -93,6 +101,12 @@ func Test(t *testing.T) {
 
 			modifiedData, err := os.ReadFile(resFile.Filename)
 			require.NoError(t, err, "failed to read modified file")
+			injector.AssertFileLineInvariant(t, inj, injector.FileLineCheck{
+				Input:     inputFile,
+				Aspects:   config.Aspects,
+				Written:   modifiedData,
+				WrittenAs: resFile.Filename,
+			})
 			normalized := normalize(modifiedData, inputFile)
 
 			golden.Assert(t, normalized, filepath.Join(dirName, testName, "modified.go.snap"))
@@ -174,5 +188,6 @@ func runGo(t *testing.T, dir string, args ...string) {
 func normalize(in []byte, filename string) string {
 	res := strings.ReplaceAll(string(in), "\t", "  ")
 	res = strings.ReplaceAll(res, fmt.Sprintf("//line %s:", filename), "//line input.go:")
+	res = strings.ReplaceAll(res, fmt.Sprintf("/*line %s:", filename), "/*line input.go:")
 	return res
 }
