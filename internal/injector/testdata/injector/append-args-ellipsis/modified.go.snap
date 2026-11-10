@@ -8,7 +8,6 @@ import (
   __orchestrion_slices "slices"
 )
 
-//line input.go:5
 func printAll(args []any) {
   fmt.Println(
 //line <generated>:1
