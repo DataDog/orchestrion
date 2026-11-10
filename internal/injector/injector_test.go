@@ -125,7 +125,8 @@ func Test(t *testing.T) {
 
 			// Write the fixture package: input.go plus any support files.
 			inputFile := filepath.Join(tmp, "input.go")
-			require.NoError(t, os.WriteFile(inputFile, []byte(strings.TrimSpace(config.Code)+"\n"), 0o644), "failed to create input.go")
+			original := strings.TrimSpace(config.Code) + "\n"
+			require.NoError(t, os.WriteFile(inputFile, []byte(original), 0o644), "failed to create input.go")
 
 			supportFiles := make([]string, 0, len(config.Files))
 			for _, name := range slices.Sorted(maps.Keys(config.Files)) {
@@ -242,6 +243,12 @@ func Test(t *testing.T) {
 			resFile, modified := res[inputFile]
 			if !modified {
 				require.Empty(t, res, "no file may be modified if input.go is not")
+				injector.AssertFileLineInvariant(t, inj, injector.FileLineCheck{
+					Input:     inputFile,
+					Aspects:   config.Aspects,
+					Written:   []byte(original),
+					WrittenAs: inputFile,
+				})
 				golden.Assert(t, "<no changes>", filepath.Join(dirName, testName, "modified.go.snap"))
 				return
 			}
@@ -263,6 +270,12 @@ func Test(t *testing.T) {
 			for filename, resFile := range res {
 				modifiedData, err := os.ReadFile(resFile.Filename)
 				require.NoError(t, err, "failed to read modified file")
+				injector.AssertFileLineInvariant(t, inj, injector.FileLineCheck{
+					Input:     filename,
+					Aspects:   config.Aspects,
+					Written:   modifiedData,
+					WrittenAs: resFile.Filename,
+				})
 				golden.Assert(t, normalize(modifiedData, filename), filepath.Join(dirName, testName, goldenFileName(filename)))
 			}
 
@@ -383,6 +396,8 @@ func goldenFileName(filename string) string {
 // and cleans up line directives to remove the temporary file name.
 func normalize(in []byte, filename string) string {
 	res := strings.ReplaceAll(string(in), "\t", "  ")
-	res = strings.ReplaceAll(res, fmt.Sprintf("//line %s:", filename), fmt.Sprintf("//line %s:", filepath.Base(filename)))
+	base := filepath.Base(filename)
+	res = strings.ReplaceAll(res, fmt.Sprintf("//line %s:", filename), fmt.Sprintf("//line %s:", base))
+	res = strings.ReplaceAll(res, fmt.Sprintf("/*line %s:", filename), fmt.Sprintf("/*line %s:", base))
 	return res
 }
