@@ -249,6 +249,25 @@ func (fo *signatureContains) Hash(h *fingerprint.Hasher) error {
 	)
 }
 
+// packageMayMatch reports a possible match if any one of the listed types may
+// be referenced, since a single one of them is enough for a match.
+func (fo *signatureContains) packageMayMatch(ctx *may.PackageContext) may.MatchType {
+	sum := may.NeverMatch
+	for _, candidate := range fo.Arguments {
+		sum = sum.Or(ctx.PackageImports(candidate.ImportPath))
+	}
+	for _, candidate := range fo.Results {
+		sum = sum.Or(ctx.PackageImports(candidate.ImportPath))
+	}
+	return sum
+}
+
+// impliesImported returns nothing: a match only proves that one of the listed
+// types is present, not which one.
+func (*signatureContains) impliesImported() []string {
+	return nil
+}
+
 func (fo *signatureContains) evaluate(info functionInformation) bool {
 	if containsAnyType(fo.Results, info.Type.Results) {
 		return true

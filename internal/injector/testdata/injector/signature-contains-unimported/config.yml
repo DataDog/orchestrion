@@ -1,0 +1,32 @@
+%YAML 1.1
+---
+aspects:
+  - join-point:
+      function-body:
+        function:
+          - signature-contains:
+              args: [context.Context]
+              returns: [error]
+    advice:
+      - prepend-statements:
+          imports:
+            fmt: fmt
+          template: fmt.Println({{ printf "%q" .Function.Name }})
+
+syntheticReferences:
+  fmt: true
+
+code: |-
+  package test
+
+  import "errors"
+
+  // Matches the error return, in a package that does not import "context".
+  func onlyError() error {
+    return errors.New("boom")
+  }
+
+  // Matches neither
+  func noMatch() string {
+    return ""
+  }
