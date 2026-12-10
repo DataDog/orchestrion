@@ -1,14 +1,17 @@
 //line input.go:1:1
 package test
 
+//line input.go:3
 func Mark[T any](v T) T { return v }
-func F[A any](a A) A    { return a }
 
+//line input.go:4
+func F[A any](a A) A { return a }
+
+//line input.go:6
 func Use() int {
-  return func() int {
-    return Mark(//line <generated>:1
-
 //line input.go:7
-      F[int](1))
-  }()
+  return func() int {
+//line input.go:7
+    return /*line <generated>:1*/ Mark( /*line input.go:7*/ F[int](1)) /*line input.go:6*/
+  }() /*line input.go:7*/
 }

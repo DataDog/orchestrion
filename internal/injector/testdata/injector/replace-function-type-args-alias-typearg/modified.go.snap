@@ -1,7 +1,9 @@
 //line input.go:1:1
 package test
 
-import i "iter"
+import
+//line input.go:4
+i "iter"
 
 //line input.go:8
 func Clipped[S ~[]E, E any](s S) S { return s }

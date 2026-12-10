@@ -8,20 +8,9 @@ func G[A, B any](a A, b B) B {
 //line input.go:6
   var z B
 //line input.go:6
-  return z
+  return z /*line input.go:5*/
 }
 
 func Use() (int, string) {
-  return Mark(//line <generated>:1
-
-//line input.go:9
-      FR[int]())(1),
-//line <generated>:1
-    Mark(
-//line input.go:9
-      F[string](
-//line <generated>:1
-        Mark(
-//line input.go:9
-          G[int](1, "x"))))
+  return /*line <generated>:1*/ Mark( /*line input.go:9*/ FR[int]())(1) /*line <generated>:1*/, Mark( /*line input.go:9*/ F[string]( /*line <generated>:1*/ Mark( /*line input.go:9*/ G[int](1, "x"))))
 }

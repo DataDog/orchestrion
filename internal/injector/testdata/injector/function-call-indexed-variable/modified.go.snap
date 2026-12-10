@@ -15,11 +15,7 @@ func Use() (int, int, int, int, string) {
   int := 0
   _ = int
   p := &handlersArray
-  _ =
-//line <generated>:1
-    Mark(
-//line input.go:17
-      Ctl[bool](false))
+  _ = /*line <generated>:1*/ Mark( /*line input.go:17*/ Ctl[bool](false))
   a := Handlers[0]()
   b := p[1]()
   c := Handlers[key()]()
