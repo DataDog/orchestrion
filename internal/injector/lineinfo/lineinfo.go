@@ -553,10 +553,6 @@ func (a *annotator) anchor(needs []anchorNeed, dense bool) int {
 		value := need.expected.Line
 		if need.token == anchorLparen || need.token == anchorTokPos || need.token == anchorRbrace {
 			value = need.expected.Line - (need.printedLine - need.carrierEndLine)
-			if value < 1 {
-				// The directive cannot express this position: leave it for the next pass.
-				continue
-			}
 		}
 
 		key := anchorKey{node: need.dst, token: need.token, value: value}
@@ -593,7 +589,9 @@ func (a *annotator) anchor(needs []anchorNeed, dense bool) int {
 			case anchorLparen, anchorTokPos, anchorRbrace:
 				pos := need.expected
 				pos.Line = value
-				a.placeInlineAnchor(need, pos)
+				if !a.placeInlineAnchor(need, pos) {
+					continue
+				}
 				perLine[need.printedLine] = need.expected
 				stateLine, stateEff = printed, need.expected
 			}
@@ -659,8 +657,10 @@ func (a *annotator) seedBaseDirective() {
 }
 
 // placeInlineAnchor attaches an inline directive for an owned token. The directive lands on the
-// line its carrier node ends on and applies to the next token.
-func (a *annotator) placeInlineAnchor(need anchorNeed, pos token.Position) {
+// line its carrier node ends on and applies to the next token. When pos.Line < 1, no invalid
+// directive is inserted, and true is returned only if a relative input directive in the slot was
+// resolved.
+func (a *annotator) placeInlineAnchor(need anchorNeed, pos token.Position) bool {
 	var slot *dst.Decorations
 	switch need.token {
 	case anchorLparen:
@@ -680,27 +680,44 @@ func (a *annotator) placeInlineAnchor(need anchorNeed, pos token.Position) {
 			}
 		}
 	}
-	if slot != nil {
-		a.replaceInlineAnchor(slot, pos)
+	if slot == nil {
+		return pos.Line >= 1
 	}
+	return a.replaceInlineAnchor(slot, pos)
 }
 
-func (a *annotator) replaceInlineAnchor(slot *dst.Decorations, pos token.Position) {
+func (a *annotator) replaceInlineAnchor(slot *dst.Decorations, pos token.Position) bool {
 	a.saveSlot(slot)
 	*slot = slices.Clone(a.originalSlots[slot])
+	resolved := false
 	for i, decoration := range *slot {
-		(*slot)[i] = a.resolveInputDirective(decoration)
+		if updated := a.resolveInputDirective(decoration); updated != decoration {
+			(*slot)[i] = updated
+			resolved = true
+		}
+	}
+	if pos.Line < 1 {
+		return resolved
 	}
 	// Keep the anchor on the carrier's line, before trailing multi-line comments.
 	*slot = slices.Insert(*slot, 0, inlineDirective(a.directiveName(pos.Filename), pos.Line))
+	return true
 }
 
 // resolveInputDirective keeps a trailing input directive from resolving against the build directory.
 func (a *annotator) resolveInputDirective(decoration string) string {
-	if !strings.HasPrefix(decoration, "//line ") && !strings.HasPrefix(decoration, "/*line ") {
+	block := strings.HasPrefix(decoration, "/*line ")
+	if !block && !strings.HasPrefix(decoration, "//line ") {
 		return decoration
 	}
-	text, block := strings.CutSuffix(decoration[7:], "*/")
+	text := decoration[7:]
+	if block {
+		var ok bool
+		text, ok = strings.CutSuffix(text, "*/")
+		if !ok {
+			return decoration
+		}
+	}
 	index := strings.LastIndexByte(text, ':')
 	if index < 0 {
 		return decoration
