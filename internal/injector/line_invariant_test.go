@@ -429,16 +429,6 @@ func inSignature(node ast.Node, parents map[ast.Node]ast.Node) bool {
 	return false
 }
 
-// isStructField reports whether a field belongs to a struct type rather than a signature.
-func isStructField(field *ast.Field, parents map[ast.Node]ast.Node) bool {
-	list, ok := parents[field].(*ast.FieldList)
-	if !ok {
-		return false
-	}
-	_, ok = parents[list].(*ast.StructType)
-	return ok
-}
-
 // assertRemovedOriginals verifies that every original node that no longer appears in the woven
 // tree was removed as part of a subtree replacement at a join-point match, and not lost identity.
 func assertRemovedOriginals(t *testing.T, name string, inv *lineInvariant, dec *decorator.Decorator, dstFile *dst.File) {

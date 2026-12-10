@@ -284,6 +284,7 @@ func TestDegradedOutputRestoresDecorationSlots(t *testing.T) {
 			{dst: call, token: anchorLparen},
 			{dst: assign, token: anchorTokPos},
 			{dst: fn, token: anchorRbrace},
+			{dst: fn.Body, token: anchorGenerated, inline: true},
 			{dst: empty, token: anchorRbrace},
 		}
 	}
@@ -296,7 +297,7 @@ func TestDegradedOutputRestoresDecorationSlots(t *testing.T) {
 	for _, line := range []int{90, 91} {
 		for _, need := range needs {
 			pos := token.Position{Filename: "input.go", Line: line}
-			if need.token == anchorPos {
+			if need.token == anchorPos || need.inline {
 				need.expected = pos
 				a.anchor([]anchorNeed{need}, false)
 			} else {
@@ -342,6 +343,61 @@ func f() {
 	require.NoError(t, err)
 	assert.LessOrEqual(t, renders, maxPasses, "wrapped calls must not enter dense fallback")
 	assert.Contains(t, string(out), "package p\n\nimport", "dense fallback must not anchor the unchanged import")
+	rendered, err := a.render()
+	require.NoError(t, err)
+	needs, err := a.inspect(rendered, false)
+	require.NoError(t, err)
+	assert.Empty(t, needs)
+}
+
+func TestFormatFileGeneratedReturnFuncLitConverges(t *testing.T) {
+	fset := token.NewFileSet()
+	parsed, err := parser.ParseFile(fset, "input.go", `package p
+
+type OriginalType int
+
+func f() int {
+	return int(OriginalType(0))
+}
+`, parser.ParseComments)
+	require.NoError(t, err)
+	dec := decorator.NewDecorator(fset)
+	file, err := dec.DecorateFile(parsed)
+	require.NoError(t, err)
+	fn := file.Decls[1].(*dst.FuncDecl)
+	originalCall := fn.Body.List[0].(*dst.ReturnStmt).Results[0].(*dst.CallExpr)
+	originalType := originalCall.Args[0].(*dst.CallExpr).Fun
+	fn.Body.List = []dst.Stmt{&dst.ReturnStmt{Results: []dst.Expr{&dst.CallExpr{
+		Fun: &dst.FuncLit{
+			Type: &dst.FuncType{
+				Params:  &dst.FieldList{List: []*dst.Field{{Names: []*dst.Ident{dst.NewIdent("x")}, Type: originalType}}},
+				Results: &dst.FieldList{List: []*dst.Field{{Type: dst.NewIdent("int")}}},
+			},
+			Body: &dst.BlockStmt{List: []dst.Stmt{&dst.ReturnStmt{Results: []dst.Expr{
+				&dst.BasicLit{Kind: token.INT, Value: "1"},
+			}}}},
+		},
+		Args: []dst.Expr{&dst.BasicLit{Kind: token.INT, Value: "0"}},
+	}}}}
+	a := newTestAnnotator(t, dec, file)
+	renders := 0
+	out, err := FormatFile(Options{
+		Decorator: dec, File: file, NewRestorer: a.newRestorer, WrittenAs: a.writtenAs,
+		PostProcess: func(src []byte) []byte {
+			renders++
+			return postProcessTest(src)
+		},
+	})
+	require.NoError(t, err)
+	outFset := token.NewFileSet()
+	outFile, err := parser.ParseFile(outFset, a.writtenAs, out, parser.ParseComments)
+	require.NoError(t, err, "the generated function literal must not split from return")
+	outFn := outFile.Decls[1].(*ast.FuncDecl)
+	outCall := outFn.Body.List[0].(*ast.ReturnStmt).Results[0].(*ast.CallExpr)
+	outLit := outCall.Fun.(*ast.FuncLit)
+	assert.Equal(t, a.genFilename, outFset.PositionFor(outLit.Body.Pos(), true).Filename)
+	assert.Equal(t, "input.go", outFset.PositionFor(outLit.Type.Params.List[0].Type.Pos(), true).Filename)
+	assert.LessOrEqual(t, renders, maxPasses, "the generated function literal must not enter fallback")
 	rendered, err := a.render()
 	require.NoError(t, err)
 	needs, err := a.inspect(rendered, false)
