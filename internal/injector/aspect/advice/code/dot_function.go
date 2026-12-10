@@ -182,15 +182,15 @@ func (s signature) LastResultThatImplements(name string) (string, error) {
 	if tn, err := typed.NewTypeName(name); err == nil {
 		currentIndex := 0
 		for _, field := range s.Results.List {
-			if tn.Matches(field.Type) {
-				lastMatchIndex = currentIndex // Update last found index
-			}
 			// Increment index by the number of names in the field (or 1 if unnamed).
 			count := len(field.Names)
 			if count == 0 {
 				count = 1
 			}
 			currentIndex += count
+			if tn.Matches(field.Type) {
+				lastMatchIndex = currentIndex - 1 // Index of the field's last result
+			}
 		}
 	}
 	// If we found a match via TypeName, return it.
@@ -210,12 +210,12 @@ func (s signature) LastResultThatImplements(name string) (string, error) {
 	fieldIndices := make(map[*dst.Field]int)
 	index := 0
 	for _, field := range s.Results.List {
-		fieldIndices[field] = index
 		count := len(field.Names)
 		if count == 0 {
 			count = 1
 		}
 		index += count
+		fieldIndices[field] = index - 1 // Index of the field's last result
 	}
 
 	for i := len(s.Results.List) - 1; i >= 0; i-- {

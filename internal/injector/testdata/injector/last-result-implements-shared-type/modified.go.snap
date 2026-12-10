@@ -1,0 +1,36 @@
+//line input.go:1:1
+package test
+
+import (
+  "strings"
+//line <generated>:1
+  __orchestrion_fmt "fmt"
+)
+
+//line input.go:7
+func grouped() (n int, a, b error) {
+//line <generated>:1
+  {
+    defer func() { __orchestrion_fmt.Println(b) }()
+  }
+//line input.go:8
+  return 0, nil, nil
+}
+
+func blanks() (_, __result__1 error) {
+//line <generated>:1
+  {
+    defer func() { __orchestrion_fmt.Println(__result__1) }()
+  }
+//line input.go:12
+  return nil, nil
+}
+
+func readers() (x, y *strings.Reader) {
+//line <generated>:1
+  {
+    defer func() { __orchestrion_fmt.Println(y) }()
+  }
+//line input.go:16
+  return strings.NewReader("x"), strings.NewReader("y")
+}

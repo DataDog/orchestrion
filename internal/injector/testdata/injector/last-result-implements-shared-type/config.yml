@@ -1,0 +1,58 @@
+%YAML 1.1
+---
+# Verifies that LastResultThatImplements returns the last name of a result
+# field that declares several names with a shared type, such as `a, b error`.
+aspects:
+  # "error" is matched by type name.
+  - id: last-error
+    join-point:
+      function-body:
+        function:
+          - signature-contains:
+              returns: [error]
+    advice:
+      - prepend-statements:
+          imports:
+            fmt: fmt
+          template: |-
+            {{ with .Function.LastResultThatImplements "error" }}
+            defer func() { fmt.Println({{ . }}) }()
+            {{- end }}
+
+  # "io.Reader" does not match *strings.Reader by name, so it is resolved by
+  # checking which result types implement the interface.
+  - id: last-reader
+    join-point:
+      function-body:
+        function:
+          - name: readers
+    advice:
+      - prepend-statements:
+          imports:
+            fmt: fmt
+          template: |-
+            {{ with .Function.LastResultThatImplements "io.Reader" }}
+            defer func() { fmt.Println({{ . }}) }()
+            {{- end }}
+
+syntheticReferences:
+  fmt: true
+
+code: |-
+  package test
+
+  import (
+    "strings"
+  )
+
+  func grouped() (n int, a, b error) {
+    return 0, nil, nil
+  }
+
+  func blanks() (_, _ error) {
+    return nil, nil
+  }
+
+  func readers() (x, y *strings.Reader) {
+    return strings.NewReader("x"), strings.NewReader("y")
+  }
