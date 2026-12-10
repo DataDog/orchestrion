@@ -10,11 +10,8 @@ import (
 func main() {
   s := &http.Server{
     Addr: ":8085",
-    Handler:
-    //dd:startwrap
-
-//line input.go:12
-    http.HandlerFunc(handle),
+    Handler://dd:startwrap
+    /*line input.go:12*/ http.HandlerFunc(handle),
     //dd:endwrap
   }
 //line input.go:14

@@ -13,6 +13,5 @@ func woven() {
   after() /*line virtual.go:203*/
 }
 
-//line virtual.go:206
 func probe() int { return 0 }
 func after() int { return 0 }

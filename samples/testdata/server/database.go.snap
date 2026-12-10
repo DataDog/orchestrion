@@ -23,9 +23,7 @@ func init() {
 	func(driverName string, driver driver.Driver) {
 		sql.Register(driverName, driver)
 		__orchestrion_v2.Register(driverName, driver)
-	}(
-//line samples/server/database.go:17
-		"test", &testDriver{})
+	}( /*line samples/server/database.go:17*/ "test", &testDriver{})
 }
 
 type testDriver struct{}

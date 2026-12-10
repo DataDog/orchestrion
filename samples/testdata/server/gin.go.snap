@@ -17,16 +17,12 @@ import (
 
 //line samples/server/gin.go:14
 func ginServer() {
-	r :=
+	r := /*line <generated>:1*/ func() *gin.Engine {
+		e := /*line samples/server/gin.go:15*/ gin.Default()
 //line <generated>:1
-		func() *gin.Engine {
-			e :=
-//line samples/server/gin.go:15
-				gin.Default()
-//line <generated>:1
-			e.Use(__orchestrion_gintrace.Middleware(""))
-			return e
-		}()
+		e.Use(__orchestrion_gintrace.Middleware(""))
+		return e
+	}()
 //line samples/server/gin.go:16
 	r.GET("/ping", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{

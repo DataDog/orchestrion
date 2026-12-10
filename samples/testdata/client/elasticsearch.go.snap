@@ -29,166 +29,130 @@ func SampleGoElasticsearch() {
 	)
 
 	v6Client, err = esv6.NewDefaultClient()
-	v6Client, err = esv6.NewClient(
-//line <generated>:1
-		func(cfg esv6.Config) esv6.Config {
-			if cfg.Transport == nil {
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
-			} else {
-				base := cfg.Transport
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
-			}
-			return cfg
-		}(
-//line samples/client/elasticsearch.go:27
-			esv6.Config{}))
-	v6Client, err = esv6.NewClient(
-//line <generated>:1
-		func(cfg esv6.Config) esv6.Config {
-			if cfg.Transport == nil {
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
-			} else {
-				base := cfg.Transport
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
-			}
-			return cfg
-		}(
-//line samples/client/elasticsearch.go:28
-			esv6.Config{
-				Transport: http.DefaultTransport,
-			}))
+	v6Client, err = esv6.NewClient( /*line <generated>:1*/ func(cfg esv6.Config) esv6.Config {
+		if cfg.Transport == nil {
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
+		} else {
+			base := cfg.Transport
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
+		}
+		return cfg
+	}( /*line samples/client/elasticsearch.go:27*/ esv6.Config{}))
+	v6Client, err = esv6.NewClient( /*line <generated>:1*/ func(cfg esv6.Config) esv6.Config {
+		if cfg.Transport == nil {
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
+		} else {
+			base := cfg.Transport
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
+		}
+		return cfg
+	}( /*line samples/client/elasticsearch.go:28*/ esv6.Config{
+		Transport: http.DefaultTransport,
+	}))
 
 	v7Client, err = esv7.NewDefaultClient()
-	v7Client, err = esv7.NewClient(
-//line <generated>:1
-		func(cfg esv7.Config) esv7.Config {
-			if cfg.CACert != nil {
-				// refuse to set transport as it will make the NewClient call fail.
-				return cfg
-			}
-			if cfg.Transport == nil {
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
-			} else {
-				base := cfg.Transport
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
-			}
+	v7Client, err = esv7.NewClient( /*line <generated>:1*/ func(cfg esv7.Config) esv7.Config {
+		if cfg.CACert != nil {
+			// refuse to set transport as it will make the NewClient call fail.
 			return cfg
-		}(
-//line samples/client/elasticsearch.go:33
-			esv7.Config{}))
-	v7Client, err = esv7.NewClient(
-//line <generated>:1
-		func(cfg esv7.Config) esv7.Config {
-			if cfg.CACert != nil {
-				// refuse to set transport as it will make the NewClient call fail.
-				return cfg
-			}
-			if cfg.Transport == nil {
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
-			} else {
-				base := cfg.Transport
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
-			}
+		}
+		if cfg.Transport == nil {
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
+		} else {
+			base := cfg.Transport
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
+		}
+		return cfg
+	}( /*line samples/client/elasticsearch.go:33*/ esv7.Config{}))
+	v7Client, err = esv7.NewClient( /*line <generated>:1*/ func(cfg esv7.Config) esv7.Config {
+		if cfg.CACert != nil {
+			// refuse to set transport as it will make the NewClient call fail.
 			return cfg
-		}(
-//line samples/client/elasticsearch.go:34
-			esv7.Config{
-				Transport: http.DefaultTransport,
-			}))
+		}
+		if cfg.Transport == nil {
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
+		} else {
+			base := cfg.Transport
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
+		}
+		return cfg
+	}( /*line samples/client/elasticsearch.go:34*/ esv7.Config{
+		Transport: http.DefaultTransport,
+	}))
 
 	v8Client, err = esv8.NewDefaultClient()
-	v8Client, err = esv8.NewClient(
-//line <generated>:1
-		func(cfg esv8.Config) esv8.Config {
-			if cfg.CACert != nil {
-				// refuse to set transport as it will make the NewClient call fail.
-				return cfg
-			}
-			if cfg.Transport == nil {
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
-			} else {
-				base := cfg.Transport
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
-			}
+	v8Client, err = esv8.NewClient( /*line <generated>:1*/ func(cfg esv8.Config) esv8.Config {
+		if cfg.CACert != nil {
+			// refuse to set transport as it will make the NewClient call fail.
 			return cfg
-		}(
-//line samples/client/elasticsearch.go:39
-			esv8.Config{}))
-	v8Client, err = esv8.NewClient(
-//line <generated>:1
-		func(cfg esv8.Config) esv8.Config {
-			if cfg.CACert != nil {
-				// refuse to set transport as it will make the NewClient call fail.
-				return cfg
-			}
-			if cfg.Transport == nil {
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
-			} else {
-				base := cfg.Transport
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
-			}
+		}
+		if cfg.Transport == nil {
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
+		} else {
+			base := cfg.Transport
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
+		}
+		return cfg
+	}( /*line samples/client/elasticsearch.go:39*/ esv8.Config{}))
+	v8Client, err = esv8.NewClient( /*line <generated>:1*/ func(cfg esv8.Config) esv8.Config {
+		if cfg.CACert != nil {
+			// refuse to set transport as it will make the NewClient call fail.
 			return cfg
-		}(
-//line samples/client/elasticsearch.go:40
-			esv8.Config{
-				Transport: http.DefaultTransport,
-			}))
-	v8TypedClient, err = esv8.NewTypedClient(
-//line <generated>:1
-		func(cfg esv8.Config) esv8.Config {
-			if cfg.CACert != nil {
-				// refuse to set transport as it will make the NewClient call fail.
-				return cfg
-			}
-			if cfg.Transport == nil {
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
-			} else {
-				base := cfg.Transport
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
-			}
+		}
+		if cfg.Transport == nil {
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
+		} else {
+			base := cfg.Transport
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
+		}
+		return cfg
+	}( /*line samples/client/elasticsearch.go:40*/ esv8.Config{
+		Transport: http.DefaultTransport,
+	}))
+	v8TypedClient, err = esv8.NewTypedClient( /*line <generated>:1*/ func(cfg esv8.Config) esv8.Config {
+		if cfg.CACert != nil {
+			// refuse to set transport as it will make the NewClient call fail.
 			return cfg
-		}(
-//line samples/client/elasticsearch.go:43
-			esv8.Config{}))
-	v8TypedClient, err = esv8.NewTypedClient(
-//line <generated>:1
-		func(cfg esv8.Config) esv8.Config {
-			if cfg.CACert != nil {
-				// refuse to set transport as it will make the NewClient call fail.
-				return cfg
-			}
-			if cfg.Transport == nil {
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
-			} else {
-				base := cfg.Transport
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
-			}
+		}
+		if cfg.Transport == nil {
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
+		} else {
+			base := cfg.Transport
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
+		}
+		return cfg
+	}( /*line samples/client/elasticsearch.go:43*/ esv8.Config{}))
+	v8TypedClient, err = esv8.NewTypedClient( /*line <generated>:1*/ func(cfg esv8.Config) esv8.Config {
+		if cfg.CACert != nil {
+			// refuse to set transport as it will make the NewClient call fail.
 			return cfg
-		}(
-//line samples/client/elasticsearch.go:44
-			esv8.Config{
-				Transport: http.DefaultTransport,
-			}))
+		}
+		if cfg.Transport == nil {
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
+		} else {
+			base := cfg.Transport
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
+		}
+		return cfg
+	}( /*line samples/client/elasticsearch.go:44*/ esv8.Config{
+		Transport: http.DefaultTransport,
+	}))
 
-	cfgPtr :=
-//line <generated>:1
-		func(cfg *esv8.Config) *esv8.Config {
-			if cfg.CACert != nil {
-				// refuse to set transport as it will make the NewClient call fail.
-				return cfg
-			}
-			if cfg.Transport == nil {
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
-			} else {
-				base := cfg.Transport
-				cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
-			}
+	cfgPtr := /*line <generated>:1*/ func(cfg *esv8.Config) *esv8.Config {
+		if cfg.CACert != nil {
+			// refuse to set transport as it will make the NewClient call fail.
 			return cfg
-		}(
-//line samples/client/elasticsearch.go:48
-			&esv8.Config{
-				Transport: http.DefaultTransport,
-			})
+		}
+		if cfg.Transport == nil {
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper()
+		} else {
+			base := cfg.Transport
+			cfg.Transport = __orchestrion_elastictrace.NewRoundTripper(__orchestrion_elastictrace.WithTransport(base))
+		}
+		return cfg
+	}( /*line samples/client/elasticsearch.go:48*/ &esv8.Config{
+		Transport: http.DefaultTransport,
+	})
 	v8TypedClient, err = esv8.NewTypedClient(*cfgPtr)
 
 	fmt.Printf("v6: %v, v7: %v, v8: %v, v8 (typed): %v, err: %v\n", v6Client, v7Client, v8Client, v8TypedClient, err)

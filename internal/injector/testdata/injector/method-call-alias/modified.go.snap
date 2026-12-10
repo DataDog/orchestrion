@@ -1,42 +1,19 @@
 //line input.go:1:1
 package test
 
-//line input.go:3
 import (
-//line input.go:4
   "net/http"
 )
 
-//line input.go:7
 type Client = http.Client
 
-//line input.go:9
 type ClientPtr = *http.Client
 
-//line input.go:11
 func doRequest(direct *http.Client, aliased *Client, aliasedPtr ClientPtr, req *http.Request) {
   // Should be rewritten: receiver is *http.Client
-
-//line input.go:13
-  _, _ =
-//line <generated>:1
-    http.DefaultClient.Do(
-//line input.go:13
-      req)
+  _, _ = /*line <generated>:1*/ http.DefaultClient.Do( /*line input.go:13*/ req)
   // Should be rewritten: receiver is a pointer to an alias of http.Client
-
-//line input.go:15
-  _, _ =
-//line <generated>:1
-    http.DefaultClient.Do(
-//line input.go:15
-      req)
+  _, _ = /*line <generated>:1*/ http.DefaultClient.Do( /*line input.go:15*/ req)
   // Should be rewritten: receiver is an alias of *http.Client
-
-//line input.go:17
-  _, _ =
-//line <generated>:1
-    http.DefaultClient.Do(
-//line input.go:17
-      req) /*line input.go:17*/
+  _, _ = /*line <generated>:1*/ http.DefaultClient.Do( /*line input.go:17*/ req)
 }

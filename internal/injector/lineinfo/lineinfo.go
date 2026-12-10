@@ -97,8 +97,10 @@ func FormatFile(opts Options) ([]byte, error) {
 	// attributed to the path the modified file is written to.
 	a.seedBaseDirective()
 
+	var rendered rendered
+	var err error
 	for range maxPasses {
-		rendered, err := a.render()
+		rendered, err = a.render()
 		if err != nil {
 			return a.degradedOutput(err, log)
 		}
@@ -115,12 +117,15 @@ func FormatFile(opts Options) ([]byte, error) {
 			// fall back to the dense mode below instead of looping.
 			break
 		}
+		rendered.restored = nil
 	}
 
 	// Dense fallback: anchor every original node and token, then check the result once more.
-	rendered, err := a.render()
-	if err != nil {
-		return a.degradedOutput(err, log)
+	if rendered.restored == nil {
+		rendered, err = a.render()
+		if err != nil {
+			return a.degradedOutput(err, log)
+		}
 	}
 	denseNeeds, err := a.inspect(rendered, true)
 	if err != nil {
@@ -166,8 +171,7 @@ const (
 )
 
 // anchorKey deduplicates anchors across passes. An inline directive's value depends on the
-// printed layout, so a changed value is a new anchor: the corrected directive is placed next to
-// the stale one, and the token takes the position of the last directive before it.
+// printed layout, so a changed value is a new anchor that replaces the previous inline directive.
 type anchorKey struct {
 	node  dst.Node
 	token anchorToken
@@ -186,6 +190,10 @@ type anchorNeed struct {
 	expected       token.Position
 	printedLine    int
 	carrierEndLine int
+	printedPos     token.Pos
+	boundary       int
+	inline         bool
+	drifted        bool
 }
 
 type annotator struct {
@@ -327,6 +335,9 @@ func (a *annotator) inspect(r rendered, all bool) ([]anchorNeed, error) {
 		if org == nil {
 			// An expansion component of a collapsed selector: its identity is the selector.
 			org = selectorExpansionOf(pair.restored, restoredParentsOf(), r.restorer, a.dec)
+			if org != nil {
+				dstNode = r.restorer.Dst.Nodes[restoredParentsOf()[pair.restored]]
+			}
 		}
 
 		// The node's own position.
@@ -344,6 +355,9 @@ func (a *annotator) inspect(r rendered, all bool) ([]anchorNeed, error) {
 					token:       anchorPos,
 					expected:    want,
 					printedLine: outFset.PositionFor(pair.printed.Pos(), false).Line,
+					printedPos:  pair.printed.Pos(),
+					drifted:     want.Filename != got.Filename || want.Line != got.Line,
+					inline:      inlinePosition(pair.printed, parents),
 				})
 			}
 		}
@@ -380,8 +394,36 @@ func (a *annotator) inspect(r rendered, all bool) ([]anchorNeed, error) {
 	// position need always precedes the needs of its descendants, so the first anchor placed on a
 	// line is the one that covers the whole line instead of an inline anchor that would split it.
 	slices.SortStableFunc(needs, func(x, y anchorNeed) int {
-		return x.printedLine - y.printedLine
+		return int(x.printedPos - y.printedPos)
 	})
+	// A delta applies only until another directive or first-token owner changes attribution.
+	boundaries := make([]token.Pos, 0, len(pairs))
+	owners := slices.Clone(pairs)
+	slices.SortStableFunc(owners, func(x, y alignedPair) int { return int(x.printed.Pos() - y.printed.Pos()) })
+	previousOriginal := true
+	for _, pair := range owners {
+		node := firstTokenOwner(pair.printed, delegatingChild)
+		original := resolveOriginal(node)
+		if original != previousOriginal {
+			boundaries = append(boundaries, pair.printed.Pos())
+			previousOriginal = original
+		}
+	}
+	for _, group := range outFile.Comments {
+		for _, comment := range group.List {
+			if strings.HasPrefix(comment.Text, "//line ") || strings.HasPrefix(comment.Text, "/*line ") {
+				boundaries = append(boundaries, comment.Pos())
+			}
+		}
+	}
+	slices.Sort(boundaries)
+	for i := range needs {
+		index, found := slices.BinarySearch(boundaries, needs[i].printedPos)
+		if found {
+			index++
+		}
+		needs[i].boundary = index
+	}
 	return needs, nil
 }
 
@@ -409,7 +451,7 @@ func (a *annotator) generatedAnchorNeed(ctx genContext) *anchorNeed {
 		return nil
 	}
 	got := a.outFset.PositionFor(pair.printed.Pos(), true)
-	if !ctx.all && got.Filename == a.genFilename {
+	if got.Filename == a.genFilename {
 		return nil
 	}
 
@@ -417,10 +459,12 @@ func (a *annotator) generatedAnchorNeed(ctx genContext) *anchorNeed {
 	if block, isBlock := pair.printed.(*ast.BlockStmt); isBlock && isBodyBlock(block, parents) {
 		// Anchor through the enclosing function or control statement: a directive line before the
 		// block's own opening brace would insert a semicolon after the header.
-		if fn := parents[block]; fn != nil {
-			if d, ok := ctx.printedToDst[fn]; ok && d != nil {
-				target = d
-			}
+		fn := parents[block]
+		if fn == nil || ctx.resolveOriginal(fn) {
+			return nil
+		}
+		if d, ok := ctx.printedToDst[fn]; ok && d != nil {
+			target = d
 		}
 	}
 	return &anchorNeed{
@@ -428,6 +472,9 @@ func (a *annotator) generatedAnchorNeed(ctx genContext) *anchorNeed {
 		token:       anchorGenerated,
 		expected:    token.Position{Filename: a.genFilename, Line: 1},
 		printedLine: a.outFset.PositionFor(pair.printed.Pos(), false).Line,
+		printedPos:  pair.printed.Pos(),
+		drifted:     true,
+		inline:      inlinePosition(pair.printed, parents),
 	}
 }
 
@@ -466,6 +513,8 @@ func (a *annotator) tokenNeed(dstNode dst.Node, all bool, pos tokenPositions, ki
 		expected:       want,
 		printedLine:    a.outFset.PositionFor(pos.printed, false).Line,
 		carrierEndLine: a.outFset.PositionFor(pos.carrier, false).Line,
+		printedPos:     pos.printed,
+		drifted:        want.Filename != got.Filename || want.Line != got.Line,
 	}}
 }
 
@@ -482,8 +531,14 @@ func (a *annotator) anchor(needs []anchorNeed, dense bool) int {
 	// in next-pass coordinates, and the effective position it set there.
 	stateLine, stateEff := -1, token.Position{}
 	lineShifts := 0
+	stateBoundary := -1
 
 	for _, need := range needs {
+		if need.boundary != stateBoundary {
+			stateLine = -1
+			clear(perLine)
+			stateBoundary = need.boundary
+		}
 		printed := need.printedLine + lineShifts
 
 		if stateLine >= 0 && need.expected.Filename == stateEff.Filename &&
@@ -515,37 +570,42 @@ func (a *annotator) anchor(needs []anchorNeed, dense bool) int {
 
 		key := anchorKey{node: need.dst, token: need.token, value: value}
 		if a.anchors[key] {
-			// The anchor with this exact value was placed in an earlier pass. It still defines
-			// the effective position of this printed line, so record it for the needs that
-			// share the line and for the delta of the needs that follow.
-			perLine[need.printedLine] = need.expected
-			if need.token == anchorPos || need.token == anchorGenerated {
+			// A still-drifted anchor cannot establish the delta for later needs.
+			stateLine = -1
+			if !need.drifted {
+				perLine[need.printedLine] = need.expected
 				stateLine, stateEff = printed, need.expected
-			} else {
-				stateLine, stateEff = printed, token.Position{Filename: need.expected.Filename, Line: value}
 			}
 			continue
 		}
 
-		switch need.token {
-		case anchorPos:
-			a.saveNodeDecs(need.dst)
-			appendLineDirective(need.dst, a.directiveLine(need.expected))
+		if need.inline {
+			slot := &need.dst.Decorations().Start
+			a.saveSlot(slot)
+			*slot = append(slices.Clone(a.originalSlots[slot]), inlineDirective(a.directiveName(need.expected.Filename), need.expected.Line))
 			perLine[need.printedLine] = need.expected
-			stateLine, stateEff = printed+1, need.expected
-			lineShifts++
-		case anchorGenerated:
-			a.saveNodeDecs(need.dst)
-			appendLineDirective(need.dst, "//line "+generatedFilename+":1")
-			perLine[need.printedLine] = need.expected
-			stateLine, stateEff = printed+1, need.expected
-			lineShifts++
-		case anchorLparen, anchorTokPos, anchorRbrace:
-			pos := need.expected
-			pos.Line = value
-			a.placeInlineAnchor(need, pos)
-			perLine[need.printedLine] = need.expected
-			stateLine, stateEff = printed, pos
+			stateLine, stateEff = printed, need.expected
+		} else {
+			switch need.token {
+			case anchorPos:
+				a.saveNodeDecs(need.dst)
+				appendLineDirective(need.dst, a.directiveLine(need.expected))
+				perLine[need.printedLine] = need.expected
+				stateLine, stateEff = printed+1, need.expected
+				lineShifts++
+			case anchorGenerated:
+				a.saveNodeDecs(need.dst)
+				appendLineDirective(need.dst, "//line "+generatedFilename+":1")
+				perLine[need.printedLine] = need.expected
+				stateLine, stateEff = printed+1, need.expected
+				lineShifts++
+			case anchorLparen, anchorTokPos, anchorRbrace:
+				pos := need.expected
+				pos.Line = value
+				a.placeInlineAnchor(need, pos)
+				perLine[need.printedLine] = need.expected
+				stateLine, stateEff = printed, need.expected
+			}
 		}
 
 		a.anchors[key] = true
@@ -610,36 +670,62 @@ func (a *annotator) seedBaseDirective() {
 // placeInlineAnchor attaches an inline directive for an owned token. The directive lands on the
 // line its carrier node ends on and applies to the next token.
 func (a *annotator) placeInlineAnchor(need anchorNeed, pos token.Position) {
+	var slot *dst.Decorations
+	prepend := false
 	switch need.token {
 	case anchorLparen:
 		if call, ok := need.dst.(*dst.CallExpr); ok && call.Fun != nil {
-			// The dedicated Fun decoration slot renders between the function expression and
-			// the parenthesis, which is exactly where the directive must be.
-			a.saveSlot(&call.Decs.Fun)
-			call.Decs.Fun.Append(inlineDirective(a.directiveName(pos.Filename), pos.Line))
+			slot = &call.Decs.Fun
 		}
 	case anchorTokPos:
 		if assign, ok := need.dst.(*dst.AssignStmt); ok && len(assign.Lhs) > 0 {
-			a.saveNodeDecs(assign.Lhs[len(assign.Lhs)-1])
-			assign.Lhs[len(assign.Lhs)-1].Decorations().End.Append(
-				inlineDirective(a.directiveName(pos.Filename), pos.Line))
+			slot = &assign.Lhs[len(assign.Lhs)-1].Decorations().End
 		}
 	case anchorRbrace:
 		if body := bodyOf(need.dst); body != nil {
 			if len(body.List) > 0 {
-				a.saveNodeDecs(body.List[len(body.List)-1])
-				body.List[len(body.List)-1].Decorations().End.Append(
-					inlineDirective(a.directiveName(pos.Filename), pos.Line))
+				slot = &body.List[len(body.List)-1].Decorations().End
 			} else {
-				// An empty or comment-only body has no statement to attach to. The Lbrace
-				// decoration slot renders between the opening brace and the closing one. The
-				// directive is prepended so that it lands on the opening brace's line, before
-				// any body comment, matching the value computed for that line.
-				a.saveSlot(&body.Decs.Lbrace)
-				body.Decs.Lbrace.Prepend(inlineDirective(a.directiveName(pos.Filename), pos.Line))
+				slot = &body.Decs.Lbrace
+				prepend = true
 			}
 		}
 	}
+	if slot != nil {
+		a.replaceInlineAnchor(slot, pos, prepend)
+	}
+}
+
+func (a *annotator) replaceInlineAnchor(slot *dst.Decorations, pos token.Position, prepend bool) {
+	a.saveSlot(slot)
+	// Keep input directives. Only replace directives placed by this annotator.
+	*slot = slices.Clone(a.originalSlots[slot])
+	index := len(*slot)
+	if prepend {
+		index = 0
+	} else {
+		for i, decoration := range *slot {
+			if strings.HasPrefix(decoration, "//") || decoration == "\n" {
+				index = i
+				break
+			}
+		}
+	}
+	*slot = slices.Insert(*slot, index, inlineDirective(a.directiveName(pos.Filename), pos.Line))
+}
+
+func inlinePosition(node ast.Node, parents map[ast.Node]ast.Node) bool {
+	if _, ok := node.(ast.Expr); !ok {
+		return false
+	}
+	for parent := parents[node]; parent != nil && parent.Pos() == node.Pos(); parent = parents[node] {
+		node = parent
+	}
+	switch node.(type) {
+	case ast.Stmt, ast.Decl, ast.Spec, *ast.Field, *ast.File:
+		return false
+	}
+	return true
 }
 
 // directiveLine renders a `//line file:line` directive. The directive is placed on the line above
@@ -661,15 +747,15 @@ func inlineDirective(name string, line int) string {
 // the same absolute name the previous writer wrote: when the modified file is written to a
 // different directory, like the build directory in production, the relative form is impossible
 // and the absolute name is written. The relative form is only kept when the written file is in
-// the same directory as the source, which is the golden-test layout; it keeps the snapshots
+// the same directory as the source, which is the golden-test layout. It keeps the snapshots
 // machine-independent and resolves to the same file. A preserved relative input directive then
 // resolves against the written file's directory, so the following original code is re-anchored
-// with the correct name; the D08 layout row covers this.
+// with the correct name.
 func (a *annotator) directiveName(want string) string {
 	if want == a.filename {
 		return want
 	}
-	if rel, err := filepath.Rel(filepath.Dir(a.writtenAs), want); err == nil && !strings.HasPrefix(rel, "..") {
+	if rel, err := filepath.Rel(filepath.Dir(a.writtenAs), want); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return rel
 	}
 	return want
@@ -694,7 +780,8 @@ func (a *annotator) degradedOutput(cause error, log *zerolog.Logger) ([]byte, er
 	}
 	log.Debug().Err(cause).Str("path", a.filename).
 		Msg("line information verification failed, keeping a measurement-free annotation")
-	return out, nil
+	base := "//line " + a.filename + ":1:1\n"
+	return append([]byte(base), out...), nil
 }
 
 // isOriginal reports whether a dst node maps back to a node of the source file being written.
@@ -838,6 +925,7 @@ func align(a ast.Node, b ast.Node, rel *treeRelations) ([]alignedPair, error) {
 		}
 		if p, ok := b.(*ast.ParenExpr); ok {
 			if _, ok := a.(*ast.ParenExpr); !ok {
+				rel.parents[p.X] = p
 				b = p.X
 				continue
 			}
@@ -977,22 +1065,21 @@ func astParents(root ast.Node) map[ast.Node]ast.Node {
 // around an original operand then follows the operand's line, exactly as the previous writer let
 // it.
 func startsAtOriginalToken(printed ast.Node, resolveOriginal func(ast.Node) bool, delegatingChild func(ast.Node) ast.Node) bool {
-	for node := printed; node != nil; {
-		if resolveOriginal(node) {
-			return true
-		}
-		node = delegatingChild(node)
-	}
-	return false
+	return resolveOriginal(firstTokenOwner(printed, delegatingChild))
 }
 
-// firstTokenGenerated reports whether the first token of a printed node belongs to generated
-// code: the node owns no token of its own, and the child its position delegates to is generated.
-// A node that merely prints after a generated region without an intervening directive inherits the
-// generated attribution, but its own first token is still original and must be re-anchored.
+// firstTokenGenerated reports whether the deepest delegating child owns a generated token.
 func firstTokenGenerated(printed ast.Node, resolveOriginal func(ast.Node) bool, delegatingChild func(ast.Node) ast.Node) bool {
-	if child := delegatingChild(printed); child != nil {
-		return !resolveOriginal(child)
+	owner := firstTokenOwner(printed, delegatingChild)
+	return owner != printed && !resolveOriginal(owner)
+}
+
+func firstTokenOwner(node ast.Node, delegatingChild func(ast.Node) ast.Node) ast.Node {
+	for {
+		child := delegatingChild(node)
+		if child == nil {
+			return node
+		}
+		node = child
 	}
-	return false
 }

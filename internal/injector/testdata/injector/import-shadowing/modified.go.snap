@@ -17,9 +17,7 @@ func main() {
   func(driverName string, driver __orchestrion_driver.Driver) {
     sql.Register(driverName, driver)
     __orchestrion_sqltrace.Register(driverName, driver)
-  }(
-//line input.go:12
-    "foo", nil)
+  }( /*line input.go:12*/ "foo", nil)
 
   db1, err := sql.Open("foo", "bar")
   if err != nil {

@@ -17,11 +17,7 @@ import (
 
 //line samples/server/echov4.go:14
 func echoV4Server() {
-	r :=
-//line <generated>:1
-		__orchestrion_echotrace.Wrap(
-//line samples/server/echov4.go:15
-			echo.New())
+	r := /*line <generated>:1*/ __orchestrion_echotrace.Wrap( /*line samples/server/echov4.go:15*/ echo.New())
 	r.GET("/ping", func(c echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]any{
 			"message": "pong",
@@ -35,11 +31,7 @@ type api struct {
 }
 
 func (a *api) echoV4Server() {
-	a.srv =
-//line <generated>:1
-		__orchestrion_echotrace.Wrap(
-//line samples/server/echov4.go:29
-			echo.New())
+	a.srv = /*line <generated>:1*/ __orchestrion_echotrace.Wrap( /*line samples/server/echov4.go:29*/ echo.New())
 	a.srv.GET("/ping", func(c echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]any{
 			"message": "pong",

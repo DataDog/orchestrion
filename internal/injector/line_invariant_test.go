@@ -11,6 +11,7 @@ import (
 	"go/ast"
 	"go/format"
 	"go/parser"
+	"go/scanner"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -115,10 +116,11 @@ type lineInvariant struct {
 	written   []byte // the bytes of the candidate under test
 	writtenAs string // the path the candidate was written to
 
-	genFile    string                // the effective file name the <generated> directive resolves to
-	outFset    *token.FileSet        // the file set the written bytes were re-parsed in
-	outParents map[ast.Node]ast.Node // the parent map of the re-parsed output
-	generated  map[ast.Node]bool     // printed node -> generated (true) or original (false)
+	genFile      string // the effective file name the <generated> directive resolves to
+	restoredFset *token.FileSet
+	outFset      *token.FileSet        // the file set the written bytes were re-parsed in
+	outParents   map[ast.Node]ast.Node // the parent map of the re-parsed output
+	generated    map[ast.Node]bool     // printed node -> generated (true) or original (false)
 }
 
 // originalNodeLedger records every node of the pre-advice AST. Comments carry no source identity
@@ -182,10 +184,21 @@ func assertFileLineInvariant(t *testing.T, inj *Injector, inv *lineInvariant) {
 	require.NoError(t, err, "the restored and printed trees must align structurally")
 	restoredParents := astParentMap(restored)
 
+	for _, pair := range pairs {
+		if node := restorer.Dst.Nodes[pair.restored]; node != nil {
+			org := dec.Ast.Nodes[node]
+			if org == nil {
+				org = selectorExpansionOf(pair.restored, restoredParents, restorer, dec)
+			}
+			inv.generated[pair.printed] = !originals[org]
+		}
+	}
+
 	assertLineDirectivesAtColumnOne(t, written)
 	assertGeneratedDirectiveEconomy(t, written)
 	inv.genFile = directiveFilename(inv.writtenAs, generatedFilename)
 	inv.outFset = outFset
+	inv.restoredFset = restorer.Fset
 
 	var (
 		originalCount  int
@@ -257,7 +270,7 @@ func gateOriginalPosition(t *testing.T, inv *lineInvariant, org ast.Node, restor
 	if want.Filename != got.Filename || want.Line != got.Line {
 		assert.Failf(t, "original node changed effective position",
 			"original %T at %s is printed at %s (restored %T at %s)",
-			org, want, got, restored, outFset.PositionFor(restored.Pos(), true))
+			org, want, got, restored, inv.restoredFset.PositionFor(restored.Pos(), true))
 	}
 }
 
@@ -352,16 +365,15 @@ func selectorExpansionOf(restored ast.Node, parents map[ast.Node]ast.Node, resto
 	return dec.Ast.Nodes[dstNode]
 }
 
-// startsAtOriginalToken reports whether the first token of a printed node belongs to original
-// code: some node in the chain of children the position delegates to is original.
+// startsAtOriginalToken reports whether the deepest delegating child owns an original token.
 func startsAtOriginalToken(printed ast.Node, inv *lineInvariant) bool {
-	for node := printed; node != nil; {
-		if resolveClassified(node, inv) {
-			return true
+	for {
+		child := delegatingChild(printed)
+		if child == nil {
+			return resolveClassified(printed, inv)
 		}
-		node = delegatingChild(node)
+		printed = child
 	}
-	return false
 }
 
 // resolveClassified reports whether a printed node maps to an original node of the input file.
@@ -595,15 +607,23 @@ func TestGeneratedDirectiveEconomyDuplicateControl(t *testing.T) {
 	require.Contains(t, rec.failures[0], "redundant generated directive")
 }
 
-func assertLineDirectivesAtColumnOne(t *testing.T, src []byte) {
+func assertLineDirectivesAtColumnOne(t testing.TB, src []byte) {
 	t.Helper()
 
-	for lineNum, line := range strings.Split(string(src), "\n") {
-		trimmed := strings.TrimLeft(line, " \t")
-		if len(trimmed) != len(line) && strings.HasPrefix(trimmed, "//line ") {
-			assert.Failf(t, "indented line directive",
+	fset := token.NewFileSet()
+	file := fset.AddFile("output.go", -1, len(src))
+	var scan scanner.Scanner
+	scan.Init(file, src, nil, scanner.ScanComments)
+	for {
+		pos, tok, text := scan.Scan()
+		if tok == token.EOF {
+			break
+		}
+		if tok == token.COMMENT && strings.HasPrefix(text, "//line ") {
+			physical := fset.PositionFor(pos, false)
+			assert.Equal(t, 1, physical.Column,
 				"//line directive on line %d starts in column %d, so the compiler ignores it",
-				lineNum+1, len(line)-len(trimmed)+1)
+				physical.Line, physical.Column)
 		}
 	}
 }
@@ -780,4 +800,25 @@ func posDelegatesToChild(n ast.Node) bool {
 		}
 	}
 	return false
+}
+
+func TestLineDirectivesAtColumnOne(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		source   string
+		failures int
+	}{
+		{name: "column-one", source: "//line input.go:1\npackage p"},
+		{name: "indented", source: "package p\n  //line input.go:1", failures: 1},
+		{name: "mid-line", source: "package p; var x = 1 //line input.go:1", failures: 1},
+		{name: "string", source: "package p; var x = \"//line input.go:1\""},
+		{name: "raw-string", source: "package p; var x = `\n//line input.go:1\n`"},
+		{name: "block-comment", source: "package p; /* //line input.go:1 */"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := &recordingTB{TB: t}
+			assertLineDirectivesAtColumnOne(rec, []byte(tc.source))
+			assert.Len(t, rec.failures, tc.failures)
+		})
+	}
 }

@@ -18,46 +18,34 @@ import (
 )
 
 //line samples/client/http.go:16
-func shortHandsWithContext(__argument__0 context.Context) {
-	resp, err :=
-//line <generated>:1
-		__orchestrion___ddtrace_client.Get(
-			__argument__0,
-//line samples/client/http.go:17
-			"http://localhost:8080")
+func shortHandsWithContext(__argument__0 /*line samples/client/http.go:16*/ context.Context) {
+	resp, err := /*line <generated>:1*/ __orchestrion___ddtrace_client.Get(
+		__argument__0,
+		/*line samples/client/http.go:17*/ "http://localhost:8080")
 	if err != nil {
 		log.Fatal(err)
 	}
 	resp.Body.Close()
 
-	resp, err =
-//line <generated>:1
-		__orchestrion___ddtrace_client.Head(
-			__argument__0,
-//line samples/client/http.go:23
-			"http://localhost:8080")
+	resp, err = /*line <generated>:1*/ __orchestrion___ddtrace_client.Head(
+		__argument__0,
+		/*line samples/client/http.go:23*/ "http://localhost:8080")
 	if err != nil {
 		log.Fatal(err)
 	}
 	resp.Body.Close()
 
-	resp, err =
-//line <generated>:1
-		__orchestrion___ddtrace_client.Post(
-			__argument__0,
-//line samples/client/http.go:29
-			"http://localhost:8080", "text/plain", strings.NewReader("Body"))
+	resp, err = /*line <generated>:1*/ __orchestrion___ddtrace_client.Post(
+		__argument__0,
+		/*line samples/client/http.go:29*/ "http://localhost:8080", "text/plain", strings.NewReader("Body"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	resp.Body.Close()
 
-	resp, err =
-//line <generated>:1
-		__orchestrion___ddtrace_client.PostForm(
-			__argument__0,
-//line samples/client/http.go:35
-			"http://localhost:8080", url.Values{"key": {"value"}})
+	resp, err = /*line <generated>:1*/ __orchestrion___ddtrace_client.PostForm(
+		__argument__0,
+		/*line samples/client/http.go:35*/ "http://localhost:8080", url.Values{"key": {"value"}})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -65,45 +53,33 @@ func shortHandsWithContext(__argument__0 context.Context) {
 }
 
 func shortHandsWithRequest(__argument__0 *http.Request /* for context */) {
-	resp, err :=
-//line <generated>:1
-		__orchestrion___ddtrace_client.Get(
-			__argument__0.Context(),
-//line samples/client/http.go:43
-			"http://localhost:8080")
+	resp, err := /*line <generated>:1*/ __orchestrion___ddtrace_client.Get(
+		__argument__0.Context(),
+		/*line samples/client/http.go:43*/ "http://localhost:8080")
 	if err != nil {
 		log.Fatal(err)
 	}
 	resp.Body.Close()
 
-	resp, err =
-//line <generated>:1
-		__orchestrion___ddtrace_client.Head(
-			__argument__0.Context(),
-//line samples/client/http.go:49
-			"http://localhost:8080")
+	resp, err = /*line <generated>:1*/ __orchestrion___ddtrace_client.Head(
+		__argument__0.Context(),
+		/*line samples/client/http.go:49*/ "http://localhost:8080")
 	if err != nil {
 		log.Fatal(err)
 	}
 	resp.Body.Close()
 
-	resp, err =
-//line <generated>:1
-		__orchestrion___ddtrace_client.Post(
-			__argument__0.Context(),
-//line samples/client/http.go:55
-			"http://localhost:8080", "text/plain", strings.NewReader("Body"))
+	resp, err = /*line <generated>:1*/ __orchestrion___ddtrace_client.Post(
+		__argument__0.Context(),
+		/*line samples/client/http.go:55*/ "http://localhost:8080", "text/plain", strings.NewReader("Body"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	resp.Body.Close()
 
-	resp, err =
-//line <generated>:1
-		__orchestrion___ddtrace_client.PostForm(
-			__argument__0.Context(),
-//line samples/client/http.go:61
-			"http://localhost:8080", url.Values{"key": {"value"}})
+	resp, err = /*line <generated>:1*/ __orchestrion___ddtrace_client.PostForm(
+		__argument__0.Context(),
+		/*line samples/client/http.go:61*/ "http://localhost:8080", url.Values{"key": {"value"}})
 	if err != nil {
 		log.Fatal(err)
 	}

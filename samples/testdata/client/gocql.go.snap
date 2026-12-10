@@ -17,53 +17,41 @@ import (
 
 //line samples/client/gocql.go:14
 func SampleGoCQL1() {
-	cluster :=
-//line <generated>:1
-		func(cluster *gocql.ClusterConfig) *gocql.ClusterConfig {
-			obs := __orchestrion_gocqltrace.NewObserver(cluster)
-			cluster.QueryObserver = obs
-			cluster.BatchObserver = obs
-			cluster.ConnectObserver = obs
-			return cluster
-		}(
-//line samples/client/gocql.go:15
-			&gocql.ClusterConfig{
-				Hosts:    []string{"127.0.0.1:9042"},
-				Keyspace: "my-keyspace",
-			})
+	cluster := /*line <generated>:1*/ func(cluster *gocql.ClusterConfig) *gocql.ClusterConfig {
+		obs := __orchestrion_gocqltrace.NewObserver(cluster)
+		cluster.QueryObserver = obs
+		cluster.BatchObserver = obs
+		cluster.ConnectObserver = obs
+		return cluster
+	}( /*line samples/client/gocql.go:15*/ &gocql.ClusterConfig{
+		Hosts:    []string{"127.0.0.1:9042"},
+		Keyspace: "my-keyspace",
+	})
 	runGoCQLQuery(cluster)
 }
 
 func SampleGoCQL2() {
-	cluster :=
-//line <generated>:1
-		func(cluster gocql.ClusterConfig) gocql.ClusterConfig {
-			obs := __orchestrion_gocqltrace.NewObserver(&cluster)
-			cluster.QueryObserver = obs
-			cluster.BatchObserver = obs
-			cluster.ConnectObserver = obs
-			return cluster
-		}(
-//line samples/client/gocql.go:23
-			gocql.ClusterConfig{
-				Hosts:    []string{"127.0.0.1:9042"},
-				Keyspace: "my-keyspace",
-			})
+	cluster := /*line <generated>:1*/ func(cluster gocql.ClusterConfig) gocql.ClusterConfig {
+		obs := __orchestrion_gocqltrace.NewObserver(&cluster)
+		cluster.QueryObserver = obs
+		cluster.BatchObserver = obs
+		cluster.ConnectObserver = obs
+		return cluster
+	}( /*line samples/client/gocql.go:23*/ gocql.ClusterConfig{
+		Hosts:    []string{"127.0.0.1:9042"},
+		Keyspace: "my-keyspace",
+	})
 	runGoCQLQuery(&cluster)
 }
 
 func SampleGoCQL3() {
-	cluster :=
-//line <generated>:1
-		func(cluster *gocql.ClusterConfig) *gocql.ClusterConfig {
-			obs := __orchestrion_gocqltrace.NewObserver(cluster)
-			cluster.QueryObserver = obs
-			cluster.BatchObserver = obs
-			cluster.ConnectObserver = obs
-			return cluster
-		}(
-//line samples/client/gocql.go:31
-			gocql.NewCluster("127.0.0.1:9042"))
+	cluster := /*line <generated>:1*/ func(cluster *gocql.ClusterConfig) *gocql.ClusterConfig {
+		obs := __orchestrion_gocqltrace.NewObserver(cluster)
+		cluster.QueryObserver = obs
+		cluster.BatchObserver = obs
+		cluster.ConnectObserver = obs
+		return cluster
+	}( /*line samples/client/gocql.go:31*/ gocql.NewCluster("127.0.0.1:9042"))
 	runGoCQLQuery(cluster)
 }
 
