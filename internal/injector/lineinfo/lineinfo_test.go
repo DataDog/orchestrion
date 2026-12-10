@@ -524,7 +524,7 @@ func TestFormatFileTrailingBlockCommentDeferredCaller(t *testing.T) {
 
 func TestFormatFileRelativeDirectiveBeforeRbrace(t *testing.T) {
 	for i, body := range []string{"", "/* trailing */", "/* trailing\ncomment */", "println()", "println() /* trailing */", "println() /* trailing\ncomment */"} {
-		for _, directive := range []string{"//line other.go:99", "/*line other.go:99*/", "//line other.go:99:3", "/*line other.go:99:3*/"} {
+		for _, directive := range []string{"//line other.go:1", "//line other.go:1:3", "//line other.go:99", "/*line other.go:99*/", "//line other.go:99:3", "/*line other.go:99:3*/"} {
 			t.Run(strconv.Itoa(i)+directive, func(t *testing.T) {
 				root := t.TempDir()
 				filename := filepath.Join(root, "src", "input.go")
@@ -553,6 +553,35 @@ func TestFormatFileRelativeDirectiveBeforeRbrace(t *testing.T) {
 			})
 		}
 	}
+	// Standalone /*line other.go:1*/ before closing brace has value < 1: the relative path
+	// must still resolve without emitting an invalid line number.
+	t.Run("inline/*line_other.go:1*/", func(t *testing.T) {
+		root := t.TempDir()
+		filename := filepath.Join(root, "src", "input.go")
+		writtenAs := filepath.Join(root, "build", "out.go")
+		fset := token.NewFileSet()
+		parsed, err := parser.ParseFile(fset, filename, "package p\nfunc f() {\nprintln()\n/*line other.go:1*/\n}\n", parser.ParseComments)
+		require.NoError(t, err)
+		dec := decorator.NewDecorator(fset)
+		file, err := dec.DecorateFile(parsed)
+		require.NoError(t, err)
+		a := newTestAnnotator(t, dec, file)
+		out, err := FormatFile(Options{
+			Decorator: dec, File: file, NewRestorer: a.newRestorer, WrittenAs: writtenAs,
+			PostProcess: postProcessTest,
+		})
+		require.NoError(t, err)
+		assert.NotContains(t, string(out), ":0*/")
+		outFset := token.NewFileSet()
+		outFile, err := parser.ParseFile(outFset, writtenAs, out, parser.ParseComments)
+		require.NoError(t, err)
+		got := outFset.Position(outFile.Decls[0].(*ast.FuncDecl).Body.Rbrace)
+		assert.Equal(t, filepath.Join(root, "src", "other.go"), got.Filename, "%s", out)
+	})
+	// Non-directive line comments ending in */ must not be rewritten.
+	dec, file, _ := wovenFile(t)
+	a := newTestAnnotator(t, dec, file)
+	assert.Equal(t, "//line foo:1*/", a.resolveInputDirective("//line foo:1*/"))
 }
 
 func TestFormatFileShiftedSignatureConverges(t *testing.T) {
