@@ -340,7 +340,7 @@ func TestAppendArgs(t *testing.T) {
 				argType: typed.Any,
 				args:    []*code.Template{code.MustTemplate("true", nil, context.GoLangVersion{})},
 				// slices is used when the call spreads a slice into the variadic
-				// parameter (V07); the metadata cannot know the call form, so it is
+				// parameter; the metadata cannot know the call form, so it is
 				// reported for any non-empty advice.
 				expectedImports: []string{"slices"},
 			},
@@ -361,7 +361,7 @@ func TestAppendArgs(t *testing.T) {
 					"github.com/namespace/bar",
 				},
 			},
-			// Z05: a zero-template advice reports no imports at all, even when the
+			// A zero-template advice reports no imports at all, even when the
 			// configured type comes from another package: the advice is a no-op.
 			"zero-templates-no-imports": {
 				argType:         typed.MustTypeName("*net/http.Request"),
@@ -377,7 +377,7 @@ func TestAppendArgs(t *testing.T) {
 					assert.Contains(t, imports, imp)
 				}
 				require.Len(t, imports, len(tc.expectedImports), "expected %d imports, got %d: %v", len(tc.expectedImports), len(imports), imports)
-				// V07: slices is reported exactly once, for any non-empty advice.
+				// The slices import is reported exactly once, for any non-empty advice.
 				if len(tc.args) > 0 {
 					assert.Equal(t, 1, countStrings(imports, "slices"), "slices must be reported exactly once: %v", imports)
 				}
@@ -385,7 +385,7 @@ func TestAppendArgs(t *testing.T) {
 		}
 	})
 
-	// Z01-Z04, V05: a zero-template advice is a true no-op for every call form:
+	// A zero-template advice is a true no-op for every call form:
 	// it never rewrites the call, never requests an import, and never requests a
 	// language version. A sole tuple is accepted because nothing is appended.
 	t.Run("ZeroTemplates", func(t *testing.T) {
@@ -405,12 +405,12 @@ func tuple() { sink(two()) }
 
 		t.Run("Spread", func(t *testing.T) {
 			env := newAdviceEnv(t, src)
+			call := env.callByName(t, "sink")
+			orig := call.Args[len(call.Args)-1]
 			spreadCall := env.apply(t, adv, func(c *dst.CallExpr) bool {
 				return calleeName(c.Fun) == "sink" && c.Ellipsis
 			})
 			require.Len(t, spreadCall, 1)
-			call := env.callByName(t, "sink")
-			orig := call.Args[len(call.Args)-1]
 			assert.False(t, spreadCall[0].modified, "a zero-template advice must not modify a spread call")
 			require.NoError(t, spreadCall[0].err)
 			assert.Empty(t, spreadCall[0].ctx.imports, "a zero-template advice must not request imports")
@@ -445,7 +445,7 @@ func tuple() { sink(two()) }
 		})
 	})
 
-	// V01, V06: the spread rewrite requires exactly go1.18 for the explicit
+	// The spread rewrite requires exactly go1.18 for the explicit
 	// instantiation; it must never request go1.22, which would change loop
 	// variable semantics for go1.21 modules.
 	t.Run("SpreadMinimumLanguage", func(t *testing.T) {
@@ -464,7 +464,7 @@ func f(xs []any) { sink(xs...) }
 		assert.Equal(t, "go1.18", res[0].ctx.minGoLang.String(), "the spread rewrite must request exactly go1.18")
 	})
 
-	// C05, C06, C05b: a non-spread call whose sole argument is a multi-value
+	// A non-spread call whose sole argument is a multi-value
 	// expression cannot take extra arguments; the advice must reject it with an
 	// error that names the call, the restriction, and the value count. The
 	// detection uses the resolved type, not the surface syntax, so one-result
@@ -524,7 +524,7 @@ func f(t T) { sink(t.Ret2()) }
 				callee: "sink", count: 2, called: "sink",
 			},
 			{
-				// C05b: f(two()) is valid Go when f has a fixed parameter and a
+				// f(two()) is valid Go when f has a fixed parameter and a
 				// variadic tail, so the advice must still reject it.
 				name: "fixed-split",
 				src: `package test
@@ -551,7 +551,7 @@ func f() { sink(fwd()) }
 				env := newAdviceEnv(t, tc.src)
 				call := env.callByName(t, tc.callee)
 				origArg := call.Args[0]
-				adv := advice.AppendArgs(typed.Any, code.MustTemplate(`"woven"`, nil, context.GoLangVersion{}))
+				adv := advice.AppendArgs(typed.Any, code.MustTemplate("imp.Value", map[string]string{"imp": "example.com/extra"}, context.MustParseGoLangVersion("go1.22")))
 				res := env.apply(t, adv, matchByCallee(tc.callee))
 				require.Len(t, res, 1, "expected exactly one matching call")
 				require.Error(t, res[0].err, "the sole multi-value call must be rejected")
@@ -563,11 +563,28 @@ func f() { sink(fwd()) }
 				// The invalid argument list must not be extended.
 				assert.Same(t, origArg, call.Args[0], "a rejected call must keep its argument")
 				assert.Len(t, call.Args, 1)
+				assert.Empty(t, res[0].ctx.imports)
+				assert.Empty(t, res[0].ctx.links)
+				assert.True(t, res[0].ctx.minGoLang.IsAny())
 			})
 		}
 	})
 
-	// C02, C02b: a sole argument that only looks like a multi-value call has a
+	t.Run("ParenthesizedCalleeTupleDiagnostic", func(t *testing.T) {
+		env := newAdviceEnv(t, `package test
+func sink(vals ...any) {}
+func two() (any, any) { return 1, 2 }
+func f() { sink(two()) }
+`)
+		call := env.callByName(t, "sink")
+		call.Fun = &dst.ParenExpr{X: call.Fun}
+		adv := advice.AppendArgs(typed.Any, code.MustTemplate(`"woven"`, nil, context.GoLangVersion{}))
+		res := env.apply(t, adv, func(c *dst.CallExpr) bool { return c == call })
+		require.Len(t, res, 1)
+		require.ErrorContains(t, res[0].err, "call to sink:")
+	})
+
+	// A sole argument that only looks like a multi-value call has a
 	// one-value type and must keep receiving the injected values.
 	t.Run("OneResultAllowed", func(t *testing.T) {
 		testCases := []struct {
@@ -631,7 +648,7 @@ func f(t T) { mv := t.M; sink(mv()) }
 		}
 	})
 
-	// C11 (tuple part): with two non-empty aspects, the first one rejects the
+	// With two non-empty aspects, the first one rejects the
 	// tuple call before an invalid rewrite can happen.
 	t.Run("TupleWithTwoAspects", func(t *testing.T) {
 		src := `package test
@@ -660,7 +677,7 @@ func f() { sink(two()) }
 		require.Error(t, secondRes[0].err, "the second aspect must also reject the unchanged tuple call")
 	})
 
-	// C12: an empty aspect composes as a no-op in both orders.
+	// An empty aspect composes as a no-op in both orders.
 	t.Run("EmptyAspectComposition", func(t *testing.T) {
 		src := `package test
 
@@ -705,7 +722,7 @@ func f(xs []any) { sink(xs...) }
 		})
 	})
 
-	// C13: after one aspect injects a call-expression value, the second aspect
+	// After one aspect injects a call-expression value, the second aspect
 	// sees a sole argument that has no type information (it is synthesized, so
 	// it maps to no ast node and ResolveType returns nil). The expected result is
 	// to fail open: append, do not reject.
@@ -739,7 +756,7 @@ func f() { sink() }
 		assert.Len(t, call.Args, 2, "the second aspect must append its value")
 	})
 
-	// E04 (unmatched shapes): a function-value call and a call through a
+	// A function-value call and a call through a
 	// receiver factory cannot be selected by the public matchers; applied
 	// directly, the spread rewrite must still evaluate the original expressions
 	// exactly once. Counting node occurrences is the AST-level oracle for this.
@@ -756,10 +773,10 @@ var fn fnT
 
 var factory = func() fnT { return fn }
 
-			func f(xs []any) {
-				fn(source()...)
-				factory()(source()...)
-			}
+func f(xs []any) {
+	fn(source()...)
+	factory()(source()...)
+}
 `
 		env := newAdviceEnv(t, src)
 		adv := advice.AppendArgs(typed.Any, code.MustTemplate(`"woven"`, nil, context.GoLangVersion{}))
@@ -792,39 +809,7 @@ var factory = func() fnT { return fn }
 		assert.True(t, factoryCall.Ellipsis)
 	})
 
-	// C09: function-value calls and calls through factory expressions transform
-	// like any other call once selected.
-	t.Run("FunctionValueCallShape", func(t *testing.T) {
-		src := `package test
-
-func sink(vals ...any) {}
-
-func source() []any { return nil }
-
-type fnT func(vals ...any)
-
-var fn fnT
-
-var factory = func() fnT { return fn }
-
-			func f(xs []any) {
-				fn(source()...)
-				factory()(source()...)
-			}
-`
-		env := newAdviceEnv(t, src)
-		adv := advice.AppendArgs(typed.Any, code.MustTemplate(`"woven"`, nil, context.GoLangVersion{}))
-		res := env.apply(t, adv, func(c *dst.CallExpr) bool {
-			return len(c.Args) == 1 && c.Ellipsis
-		})
-		require.Len(t, res, 2)
-		for _, r := range res {
-			require.NoError(t, r.err)
-			assert.True(t, r.modified)
-		}
-	})
-
-	// Strengthened AST invariant from the #949 review: the spread rewrite
+	// AST invariant: the spread rewrite
 	// introduces no new local names, no function literal, no declaration or
 	// assignment, and no unqualified predeclared identifier. Every synthesized
 	// identifier carries a non-empty import path, except the identifiers that

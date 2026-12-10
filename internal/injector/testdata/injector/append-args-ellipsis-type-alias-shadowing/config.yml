@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# H10: the type package is imported under the alias optpkg, which a local
+# The type package is imported under the alias optpkg, which a local
 # shadows at the join point. The emitted []T must name the actual type package
 # through a safe alias, and the original references must follow it. The
 # original parameter type was declared before the shadow.

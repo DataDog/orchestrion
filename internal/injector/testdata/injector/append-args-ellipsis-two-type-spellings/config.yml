@@ -1,7 +1,7 @@
 %YAML 1.1
 ---
-# C15: two append-args aspects with the same type spelled any against an any
-# alias, and a type against its alias target. The values follow the C10 order.
+# Two append-args aspects with the same type spelled any against an any
+# alias, and a type against its alias target. The values follow the advice order.
 aspects:
   - join-point:
       function-call: example.com/optlib.SinkAny

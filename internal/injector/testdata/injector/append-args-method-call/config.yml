@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# C08: variadic method calls on value and pointer receivers, with caller opts
+# Variadic method calls on value and pointer receivers, with caller opts
 # and append names in scope. The receiver executes once and the same
 # copy/capture guarantees as function calls hold.
 aspects:

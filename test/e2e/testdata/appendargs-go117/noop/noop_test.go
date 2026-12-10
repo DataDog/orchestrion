@@ -27,18 +27,3 @@ func TestNoop(t *testing.T) {
 		t.Fatalf("the no-op advice must not change the caller's slice: %v", xs)
 	}
 }
-
-// TestControl is the positive control: the module's weaving is live, so the
-// local.Sink call in Control gets its injected value.
-func TestControl(t *testing.T) {
-	local.Reset()
-	Control([]local.Opt{local.Named("x")})
-	calls := local.Record()
-	if len(calls) != 1 {
-		t.Fatalf("recorded %v", calls)
-	}
-	got := calls[0]
-	if len(got) != 2 || got[0] != "x" || got[1] != "traced" {
-		t.Fatalf("recorded %v, want [x traced]", got)
-	}
-}

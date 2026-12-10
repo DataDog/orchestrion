@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# H14: two matched calls request the same type/template import path under
+# Two matched calls request the same type/template import path under
 # different spellings, and both request slices; one safe alias per path serves
 # both calls. Owned by the #950 alias planner; kept as a stack-integration
 # guard.

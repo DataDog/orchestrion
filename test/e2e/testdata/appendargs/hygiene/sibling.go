@@ -6,14 +6,14 @@
 package hygiene
 
 // The declarations below are package-scope names that occupy alias candidates
-// for the imports the rewrite needs (H24): Go rejects a file-scope import name
+// for the imports the rewrite needs: Go rejects a file-scope import name
 // that equals a package-scope identifier, and the caller values must stay
 // intact through the weaving.
 
 var (
-	slicesVar = 1 // package-scope "slices"
-	optsVar   = 2 // package-scope "opts"
-	genSlices = 3 // package-scope "__orchestrion_slices"
-	genLib    = 4 // package-scope "__orchestrion_lib"
-	appendVar = 5 // package-scope "append"
+	slices               = 1
+	opts                 = 2
+	__orchestrion_slices = 3
+	__orchestrion_lib    = 4
+	append               = 5
 )

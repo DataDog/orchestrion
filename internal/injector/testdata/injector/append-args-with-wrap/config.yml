@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# C14 (wrap variant): wrap-expression moves the advised node into the wrapper,
+# Wrap-expression moves the advised node into the wrapper,
 # so the append-args advice chained after it operates on the wrapper call and
 # the value lands in the wrapper's variadic tail. Each value appears once.
 aspects:

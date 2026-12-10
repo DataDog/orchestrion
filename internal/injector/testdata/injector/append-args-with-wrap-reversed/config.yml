@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# C14 (wrap variant, reversed order): append-args rewrites the spread call
+# Append-args rewrites the spread call
 # first, then wrap-expression moves the rewritten call into a wrapper. Each
 # value appears once and the file imports slices exactly once.
 aspects:

@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# Z03: zero value templates on non-spread calls. Advice is a true no-op: the
+# Zero value templates on non-spread calls. Advice is a true no-op: the
 # modified flag is false and no imports or language version are requested. The
 # positive control proves the file weaves: the same advice with one template is
 # live on the control callee, and only the control call changes.

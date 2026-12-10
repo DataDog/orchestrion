@@ -44,6 +44,23 @@ func (a *appendArgs) Apply(ctx context.AdviceContext) (bool, error) {
 		return false, nil
 	}
 
+	if !call.Ellipsis && len(call.Args) == 1 {
+		// f(g()) where g returns several values is valid Go, but f(g(), x) is
+		// not, so the sole multi-value argument must be rejected instead of
+		// rewriting the call into invalid code. The detection resolves the
+		// argument's type, so one-result expressions in any shape (a plain
+		// call, a conversion, a parenthesized call) stay allowed. When no type
+		// information is available, the check fails open to the historical
+		// behavior: synthesized arguments (e.g. a value injected by an earlier
+		// aspect) map to no source node, so they reach this branch with no type.
+		if tuple, ok := ctx.ResolveType(call.Args[0]).(*types.Tuple); ok && tuple.Len() > 1 {
+			return false, fmt.Errorf(
+				"append-arguments: cannot append arguments to the call to %s: its sole argument is an expression with %d values",
+				callName(call.Fun), tuple.Len(),
+			)
+		}
+	}
+
 	newArgs := make([]dst.Expr, len(a.Templates))
 	var err error
 	for i, t := range a.Templates {
@@ -55,22 +72,6 @@ func (a *appendArgs) Apply(ctx context.AdviceContext) (bool, error) {
 	}
 
 	if !call.Ellipsis {
-		// f(g()) where g returns several values is valid Go, but f(g(), x) is
-		// not, so the sole multi-value argument must be rejected instead of
-		// rewriting the call into invalid code. The detection resolves the
-		// argument's type, so one-result expressions in any shape (a plain
-		// call, a conversion, a parenthesized call) stay allowed. When no type
-		// information is available, the check fails open to the historical
-		// behavior: synthesized arguments (e.g. a value injected by an earlier
-		// aspect) map to no source node, so they reach this branch with no type.
-		if len(call.Args) == 1 {
-			if tuple, ok := ctx.ResolveType(call.Args[0]).(*types.Tuple); ok && tuple.Len() > 1 {
-				return false, fmt.Errorf(
-					"append-arguments: cannot append arguments to the call to %s: its sole argument is an expression with %d values",
-					callName(call.Fun), tuple.Len(),
-				)
-			}
-		}
 		call.Args = append(call.Args, newArgs...)
 		return true, nil
 	}
@@ -92,7 +93,8 @@ func (a *appendArgs) Apply(ctx context.AdviceContext) (bool, error) {
 	//     function, so it can neither capture a name the templates use nor be
 	//     broken by a caller-scope shadow. Its only references are the slices
 	//     package and the configured type, and import management chooses their
-	//     names.
+	//     names. An unqualified configured type resolves in the caller's scope,
+	//     as before.
 	lastIdx := len(call.Args) - 1
 	arrayType := func() *dst.ArrayType { return &dst.ArrayType{Elt: a.TypeName.AsNode()} }
 	qualified := func(name string) *dst.Ident { return &dst.Ident{Name: name, Path: "slices"} }
@@ -119,7 +121,7 @@ func (a *appendArgs) Apply(ctx context.AdviceContext) (bool, error) {
 	ctx.EnsureMinGoLang(context.MustParseGoLangVersion("go1.18"))
 	ctx.AddImport("slices", "slices")
 
-	if importPath := a.TypeName.ImportPath; importPath != "" {
+	if importPath := a.TypeName.ImportPath; importPath != "" && importPath != ctx.ImportPath() {
 		ctx.AddImport(importPath, inferPkgName(importPath))
 	}
 
@@ -138,6 +140,8 @@ func callName(expr dst.Expr) string {
 		return expr.Name
 	case *dst.SelectorExpr:
 		return fmt.Sprintf("%s.%s", callName(expr.X), expr.Sel.Name)
+	case *dst.ParenExpr:
+		return callName(expr.X)
 	case *dst.IndexExpr:
 		return callName(expr.X)
 	case *dst.IndexListExpr:

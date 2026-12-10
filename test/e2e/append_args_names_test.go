@@ -8,6 +8,7 @@
 package e2e_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -16,11 +17,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DataDog/orchestrion/test/e2e"
 	"github.com/stretchr/testify/require"
 )
 
 // appendArgsNames is the finite, deterministic name dimension of the #949
-// hygiene property (H15): caller bindings named after every identifier the
+// hygiene property: caller bindings named after every identifier the
 // rewrite could plausibly need, crossed with parameter and local bindings, a
 // receiver binding where legal, integer shadows, callable poison functions for
 // the helper names, package-scope declarations, and the import alias
@@ -67,7 +69,10 @@ func testAppendArgsNameMatrix(t *testing.T, orchestrionBin string) {
 
 	writeNameMatrixModule(t, workDir, repoRoot)
 
-	cmd := exec.Command(orchestrionBin, "go", "test", "-count=1", "./names/")
+	ctx, cancel := context.WithTimeout(t.Context(), e2e.TestTimeout(t))
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, orchestrionBin, "go", "test", "-count=1", "./names/")
 	cmd.Dir = workDir
 	cmd.Env = appendArgsEnv()
 	output, err := cmd.CombinedOutput()
@@ -167,19 +172,18 @@ func Capture(v any) Option { return Option{Name: fmt.Sprint(v)} }
 	// Sinks, package-scope declarations, and the poison functions.
 	var sinks strings.Builder
 	sinks.WriteString(nameMatrixHeader + "package names\n\nimport \"example.com/appendargs-names/nameslib\"\n\n")
-	sinks.WriteString(`// Package-scope declarations occupy alias candidates (H24 dimension).
+	sinks.WriteString(`// Package-scope declarations occupy alias candidates.
 var (
-	slicesVar      = 1 // "slices"
-	optsVar        = 2 // "opts"
-	genSlicesVar   = 3 // "__orchestrion_slices"
-	genLibVar      = 4 // "__orchestrion_lib"
-	genNlVar       = 5 // "__orchestrion_nl"
-	genNameslibVar = 6 // "__orchestrion_nameslib"
+	slices                = 1
+	opts                  = 2
+	__orchestrion_slices   = 3
+	__orchestrion_lib      = 4
+	__orchestrion_nameslib = 6
 )
 
 // PackageValues exposes the package-scope values for the assertions.
 func PackageValues() []int {
-	return []int{slicesVar, optsVar, genSlicesVar, genLibVar, genNlVar, genNameslibVar}
+	return []int{slices, opts, __orchestrion_slices, __orchestrion_lib, __orchestrion_nameslib}
 }
 
 // The callable poison functions for the helper names, each with a counter.
@@ -211,7 +215,7 @@ func copy(dst, src []nameslib.Option) int              { poisonCopy++; return 0 
 		if shadowAlias {
 			// The alias shadow stays in scope at the join point; the discard only
 			// keeps the original source valid.
-			shadow = fmt.Sprintf("\t%s := \"shadow\"\n\t_ = %s\n", alias, alias)
+			shadow = fmt.Sprintf("\t%s := \"shadow\"\n\t_ = %s\n", alias, alias) + "\t__orchestrion_nl := 1\n\t_ = __orchestrion_nl\n"
 		}
 		for _, name := range appendArgsNames {
 			suffix := appendArgsSuffix(name)

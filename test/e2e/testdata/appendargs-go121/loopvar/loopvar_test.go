@@ -11,7 +11,7 @@ import (
 	"example.com/appendargs-go121/local"
 )
 
-// TestLoopVarGo121 is V06: under the module's go1.21 language, all collected
+// TestLoopVarGo121 checks under the module's go1.21 language, all collected
 // addresses are equal, and the woven call still appends its value.
 func TestLoopVarGo121(t *testing.T) {
 	local.Reset()

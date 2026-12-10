@@ -12,12 +12,12 @@ import (
 	"example.com/appendargs/lib"
 )
 
-// Zero is C01: a non-spread call with zero original arguments.
+// Zero checks a non-spread call with zero original arguments.
 func Zero() {
 	lib.Sink()
 }
 
-// One is C02: a non-spread call with one original argument, including a
+// One checks a non-spread call with one original argument, including a
 // one-result call.
 func One(x lib.Option) {
 	lib.Sink(x)
@@ -31,12 +31,12 @@ func oneResult(x lib.Option) lib.Option {
 	return x
 }
 
-// Many is C03.
+// Many calls the sink with three original arguments.
 func Many(x, y, z lib.Option) {
 	lib.Sink(x, y, z)
 }
 
-// FixedAndSpread is C04: fixed arguments before the spread; only the spread
+// FixedAndSpread checks fixed arguments before the spread; only the spread
 // argument is transformed.
 func FixedAndSpread(tag string, args []lib.Option) {
 	lib.SinkFixed(tag, args...)
@@ -53,7 +53,7 @@ func TaggedSource(args []lib.Option) {
 	lib.SinkFixed(tag(), args...)
 }
 
-// MethodValue is C08: a woven method call on a value receiver, with caller
+// MethodValue checks a woven method call on a value receiver, with caller
 // opts and append names in scope.
 func MethodValue(opts []lib.Option) {
 	append := 1
@@ -62,24 +62,24 @@ func MethodValue(opts []lib.Option) {
 	srv.Serve(opts...)
 }
 
-// MethodPointer is C08: the same method through a pointer receiver.
+// MethodPointer checks the same method through a pointer receiver.
 func MethodPointer(p *lib.Server, opts []lib.Option) {
 	append := 1
 	_ = append
 	p.Serve(opts...)
 }
 
-// MethodFactory is C08: the receiver is itself produced by a factory call that
+// MethodFactory checks the receiver is itself produced by a factory call that
 // must run once.
 func MethodFactory(opts []lib.Option) {
 	lib.NewServer().Serve(opts...)
 }
 
 // sinkFn is a function value; the syntactic function-call join point on its
-// name selects the call for C09.
+// name selects the call for append-args advice.
 var sinkFn = lib.Sink
 
-// FunctionValue is C09: the call goes through a function value.
+// FunctionValue checks the call goes through a function value.
 func FunctionValue(args []lib.Option) {
 	sinkFn(args...)
 }
@@ -87,6 +87,6 @@ func FunctionValue(args []lib.Option) {
 // argsPkg feeds the package-level initializer below.
 var argsPkg = []lib.Option{lib.Named("init-x")}
 
-// V is E08: a package-level initializer holds the woven spread call, and the
+// V checks a package-level initializer holds the woven spread call, and the
 // injected value reads a variable of another package.
 var V = lib.PkgInitSink(argsPkg...)

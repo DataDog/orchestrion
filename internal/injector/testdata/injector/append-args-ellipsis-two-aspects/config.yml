@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# C10: two append-args aspects apply to the same spread call, each adding a
+# Two append-args aspects apply to the same spread call, each adding a
 # labeled value. The original source is snapshotted once by the first aspect,
 # then the second snapshot includes the first value, and both values appear
 # exactly once in the existing advice application order.

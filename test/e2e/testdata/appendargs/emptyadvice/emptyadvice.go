@@ -40,7 +40,7 @@ func Control(xs []lib.Option) {
 	lib.Sink(xs...)
 }
 
-// Identity is Z06: a non-empty slice with spare capacity; the callee must
+// Identity checks a non-empty slice with spare capacity; the callee must
 // receive the same slice header as the caller.
 func Identity(xs []lib.Option) {
 	lib.NoopSink(xs...)

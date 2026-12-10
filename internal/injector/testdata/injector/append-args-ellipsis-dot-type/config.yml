@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# T06: the configured type is provided by a dot import; the emitted references
+# The configured type is provided by a dot import; the emitted references
 # keep their intended binding through the existing dot-import policy.
 aspects:
   - join-point:

@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# H22: the file already imports slices and strings unaliased and neither name is
+# The file already imports slices and strings unaliased and neither name is
 # shadowed; the planner must reuse both imports instead of adding duplicates.
 aspects:
   - join-point:

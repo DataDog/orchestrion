@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# H13: the generated base and the first suffix candidate are occupied beside
+# The generated base and the first suffix candidate are occupied beside
 # original slices references in other functions; one alias must be safe at
 # every reference in the file. Repeated runs must stay deterministic.
 aspects:

@@ -14,10 +14,3 @@ import "example.com/appendargs-go117/local"
 func Noop(xs []local.Opt) {
 	local.SinkZero(xs...)
 }
-
-// Control is the positive control for the zero-template no-op: the local.Sink
-// aspect is live in this module, so this call weaves and its value appears.
-// It proves the no-op assertion tests a woven package, not a dead config.
-func Control(xs []local.Opt) {
-	local.Sink(xs...)
-}

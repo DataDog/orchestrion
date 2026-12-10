@@ -6,7 +6,7 @@
 // Package check provides the small assertion helpers the append-args fixture
 // packages share. The fixture modules deliberately depend on nothing outside
 // the standard library, so they cannot use testify, and they never import
-// slices: the rewrite is what introduces that import (V08).
+// slices: the rewrite is what introduces that import.
 package check
 
 import (

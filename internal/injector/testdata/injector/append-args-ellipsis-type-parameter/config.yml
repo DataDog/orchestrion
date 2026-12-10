@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# T02: the caller is generic; the configured type is the caller's in-scope type
+# The caller is generic; the configured type is the caller's in-scope type
 # parameter T and the injected value is a T-typed argument. The explicit []T
 # instantiation must keep the actual T.
 aspects:

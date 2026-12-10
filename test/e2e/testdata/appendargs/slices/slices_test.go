@@ -12,7 +12,7 @@ import (
 	"example.com/appendargs/lib"
 )
 
-// TestSlicesNil is S01: with one template, a nil input reaches the callee as a
+// TestSlicesNil checks with one template, a nil input reaches the callee as a
 // non-nil one-element slice.
 func TestSlicesNil(t *testing.T) {
 	lib.Record.Reset()
@@ -27,7 +27,7 @@ func TestSlicesNil(t *testing.T) {
 	}
 }
 
-// TestSlicesEmpty is S02: an empty non-nil input keeps the caller's header and
+// TestSlicesEmpty checks an empty non-nil input keeps the caller's header and
 // the callee sees only the injected values.
 func TestSlicesEmpty(t *testing.T) {
 	lib.Record.Reset()
@@ -47,7 +47,7 @@ func TestSlicesEmpty(t *testing.T) {
 	}
 }
 
-// TestSlicesFullCapacity is S03: a full-capacity input reaches the callee with
+// TestSlicesFullCapacity checks a full-capacity input reaches the callee with
 // the original elements followed by the injected one, and the source does not
 // change.
 func TestSlicesFullCapacity(t *testing.T) {
@@ -60,7 +60,7 @@ func TestSlicesFullCapacity(t *testing.T) {
 	}
 }
 
-// TestSlicesSpareCapacity is S04: no injected element overwrites the sentinel
+// TestSlicesSpareCapacity checks no injected element overwrites the sentinel
 // storage beyond the caller's length.
 func TestSlicesSpareCapacity(t *testing.T) {
 	lib.Record.Reset()
@@ -81,7 +81,7 @@ func TestSlicesSpareCapacity(t *testing.T) {
 	}
 }
 
-// TestSlicesSharedBacking is S05: alternating calls through two overlapping
+// TestSlicesSharedBacking checks alternating calls through two overlapping
 // subslices change neither source view nor the hidden tail.
 func TestSlicesSharedBacking(t *testing.T) {
 	lib.Record.Reset()
@@ -114,7 +114,7 @@ func TestSlicesSharedBacking(t *testing.T) {
 	}
 }
 
-// TestSlicesCalleeWrites is S06: the callee writes to its own variadic slice
+// TestSlicesCalleeWrites checks the callee writes to its own variadic slice
 // without changing the caller's backing elements.
 func TestSlicesCalleeWrites(t *testing.T) {
 	lib.Record.Reset()
@@ -127,7 +127,7 @@ func TestSlicesCalleeWrites(t *testing.T) {
 	}
 }
 
-// TestSlicesShallowCopy is S07: pointer elements keep their identity through
+// TestSlicesShallowCopy checks pointer elements keep their identity through
 // the copy.
 func TestSlicesShallowCopy(t *testing.T) {
 	lib.Record.Reset()
@@ -145,7 +145,7 @@ func TestSlicesShallowCopy(t *testing.T) {
 	}
 }
 
-// TestSlicesConcurrent is S08: concurrent woven calls over a shared
+// TestSlicesConcurrent checks concurrent woven calls over a shared
 // spare-capacity slice stay correct and unchanged.
 func TestSlicesConcurrent(t *testing.T) {
 	lib.Record.Reset()
@@ -174,7 +174,7 @@ func TestSlicesConcurrent(t *testing.T) {
 	}
 }
 
-// TestSlicesNonNilWithValues is S09: nil and empty inputs crossed with one and
+// TestSlicesNonNilWithValues checks nil and empty inputs crossed with one and
 // three templates always produce a non-nil result with the exact injected
 // count.
 func TestSlicesNonNilWithValues(t *testing.T) {
@@ -205,7 +205,7 @@ func TestSlicesNonNilWithValues(t *testing.T) {
 	check.LastNames(t, "one", "two", "three")
 }
 
-// TestSlicesLiteral is S10: untyped nil and literal spreads compile (they
+// TestSlicesLiteral checks untyped nil and literal spreads compile (they
 // guard the explicit type argument) and reach the callee with the exact
 // length.
 func TestSlicesLiteral(t *testing.T) {
@@ -227,7 +227,7 @@ func TestSlicesLiteral(t *testing.T) {
 	check.LastNames(t, "a", "b", "traced")
 }
 
-// TestSlicesNamed is T01: a defined slice type and a slice alias both spread
+// TestSlicesNamed checks a defined slice type and a slice alias both spread
 // into the same woven sink with the same elements.
 func TestSlicesNamed(t *testing.T) {
 	lib.Record.Reset()
@@ -239,7 +239,7 @@ func TestSlicesNamed(t *testing.T) {
 	check.LastNames(t, "b", "traced")
 }
 
-// TestSlicesInterface is T03: dynamic types and typed-nil values survive the
+// TestSlicesInterface checks dynamic types and typed-nil values survive the
 // copy without conversion.
 func TestSlicesInterface(t *testing.T) {
 	lib.Record.Reset()
@@ -262,7 +262,7 @@ func TestSlicesInterface(t *testing.T) {
 	}
 }
 
-// TestSlicesPointers is T07: pointer elements, including nil, keep their
+// TestSlicesPointers checks pointer elements, including nil, keep their
 // identity.
 func TestSlicesPointers(t *testing.T) {
 	lib.Record.Reset()

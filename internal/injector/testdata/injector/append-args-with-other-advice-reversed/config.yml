@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# C14 (reversed order): the same replace-function and append-args combination,
+# The same replace-function and append-args combination,
 # with append-args applied first. Each value appears once and the file imports
 # slices exactly once.
 aspects:

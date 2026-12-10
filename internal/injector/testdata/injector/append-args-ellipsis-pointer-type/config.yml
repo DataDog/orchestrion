@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# T07: the configured type is a pointer type and the injected value is nil; the
+# The configured type is a pointer type and the injected value is nil; the
 # copy keeps nil elements and the pointer identity of the others.
 aspects:
   - join-point:

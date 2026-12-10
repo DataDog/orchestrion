@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# H09: the file imports slices under the alias stdslices and uses it elsewhere;
+# The file imports slices under the alias stdslices and uses it elsewhere;
 # the alias is shadowed at the join point, so a safe alias must be selected for
 # the whole file.
 aspects:

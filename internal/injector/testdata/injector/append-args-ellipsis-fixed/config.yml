@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# C04: a spread call with a fixed argument before the spread; only the last,
+# A spread call with a fixed argument before the spread; only the last,
 # spread argument is transformed and the fixed argument is preserved.
 aspects:
   - join-point:

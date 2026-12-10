@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# H04: the injected value names a parameter of the enclosing function called
+# The injected value names a parameter of the enclosing function called
 # opts: it must keep referring to that parameter, not to a generated binding.
 aspects:
   - join-point:
