@@ -13,9 +13,9 @@ import (
 	"testing"
 
 	"github.com/DataDog/orchestrion/internal/jobserver/pkgs"
+	goarchive "github.com/DataDog/orchestrion/internal/toolexec/archive"
 	"github.com/DataDog/orchestrion/internal/toolexec/aspect/linkdeps"
 	"github.com/DataDog/orchestrion/internal/toolexec/importcfg"
-	"github.com/blakesmith/ar"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -215,10 +215,10 @@ func TestResolvedClosureImportsTarget(t *testing.T) {
 	invalid := filepath.Join(t.TempDir(), "invalid.a")
 	file, err := os.Create(invalid)
 	require.NoError(t, err)
-	writer := ar.NewWriter(file)
+	writer := goarchive.NewWriter(file)
 	require.NoError(t, writer.WriteGlobalHeader())
 	contents := []byte("invalid")
-	require.NoError(t, writer.WriteHeader(&ar.Header{Name: linkdeps.Filename, Mode: 0o644, Size: int64(len(contents))}))
+	require.NoError(t, writer.WriteHeader(&goarchive.Header{Name: linkdeps.Filename, Mode: 0o644, Size: int64(len(contents))}))
 	_, err = writer.Write(contents)
 	require.NoError(t, err)
 	require.NoError(t, file.Close())
@@ -282,7 +282,7 @@ func writeLinkDepsArchive(t *testing.T, name string, dependency string, kind lin
 	require.NoError(t, err)
 	defer file.Close()
 
-	writer := ar.NewWriter(file)
+	writer := goarchive.NewWriter(file)
 	require.NoError(t, writer.WriteGlobalHeader())
 	var metadata linkdeps.LinkDeps
 	if dependency != "" {
@@ -290,7 +290,7 @@ func writeLinkDepsArchive(t *testing.T, name string, dependency string, kind lin
 	}
 	var contents bytes.Buffer
 	require.NoError(t, metadata.Write(&contents))
-	require.NoError(t, writer.WriteHeader(&ar.Header{Name: linkdeps.Filename, Mode: 0o644, Size: int64(contents.Len())}))
+	require.NoError(t, writer.WriteHeader(&goarchive.Header{Name: linkdeps.Filename, Mode: 0o644, Size: int64(contents.Len())}))
 	_, err = writer.Write(contents.Bytes())
 	require.NoError(t, err)
 	return path

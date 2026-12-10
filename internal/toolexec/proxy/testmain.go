@@ -19,7 +19,6 @@ import (
 	"strings"
 
 	goarchive "github.com/DataDog/orchestrion/internal/toolexec/archive"
-	"github.com/blakesmith/ar"
 )
 
 const (
@@ -95,8 +94,8 @@ func (cmd *CompileCommand) attachTestMain() (err error) {
 		return fmt.Errorf("encoding test-main metadata: %w", err)
 	}
 	contents := testMainHeaderV2 + "\n" + string(payload) + "\n"
-	wr := ar.NewWriter(file)
-	if err := wr.WriteHeader(&ar.Header{Name: testMainFilename, Mode: 0o644, Size: int64(len(contents))}); err != nil {
+	wr := goarchive.NewWriter(file)
+	if err := wr.WriteHeader(&goarchive.Header{Name: testMainFilename, Mode: 0o644, Size: int64(len(contents))}); err != nil {
 		return fmt.Errorf("writing test-main header: %w", err)
 	}
 	if _, err := io.WriteString(wr, contents); err != nil {
@@ -157,7 +156,7 @@ func readTestMain(filename string) (TestMainInfo, bool, error) {
 		return TestMainInfo{}, false, fmt.Errorf("rewinding link input %q: %w", filename, err)
 	}
 
-	rd := ar.NewReader(file)
+	rd := goarchive.NewReader(file)
 	for {
 		hdr, err := rd.Next()
 		if errors.Is(err, io.EOF) {

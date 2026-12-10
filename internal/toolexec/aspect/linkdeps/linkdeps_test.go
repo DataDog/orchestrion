@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	goarchive "github.com/DataDog/orchestrion/internal/toolexec/archive"
 	"github.com/DataDog/orchestrion/internal/toolexec/importcfg"
-	"github.com/blakesmith/ar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -56,8 +56,8 @@ func TestFromImportConfigPreservesSatisfiedImports(t *testing.T) {
 	metadata.Add("example.com/relocation", RelocationDependency)
 	var contents bytes.Buffer
 	require.NoError(t, metadata.Write(&contents))
-	writer := ar.NewWriter(file)
-	require.NoError(t, writer.WriteHeader(&ar.Header{Name: Filename, Mode: 0o644, Size: int64(contents.Len())}))
+	writer := goarchive.NewWriter(file)
+	require.NoError(t, writer.WriteHeader(&goarchive.Header{Name: Filename, Mode: 0o644, Size: int64(contents.Len())}))
 	_, err = writer.Write(contents.Bytes())
 	require.NoError(t, err)
 	require.NoError(t, file.Close())

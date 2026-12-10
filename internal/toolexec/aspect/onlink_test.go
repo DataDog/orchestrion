@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/DataDog/orchestrion/internal/jobserver/pkgs"
+	goarchive "github.com/DataDog/orchestrion/internal/toolexec/archive"
 	"github.com/DataDog/orchestrion/internal/toolexec/importcfg"
 	"github.com/DataDog/orchestrion/internal/toolexec/proxy"
-	"github.com/blakesmith/ar"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -258,10 +258,10 @@ func writeFingerprintedArchive(t *testing.T, name string, fingerprint []byte) st
 	path := filepath.Join(t.TempDir(), name)
 	file, err := os.Create(path)
 	require.NoError(t, err)
-	writer := ar.NewWriter(file)
+	writer := goarchive.NewWriter(file)
 	require.NoError(t, writer.WriteGlobalHeader())
 	object := append([]byte("go object header\n!\n\x00go120ld"), fingerprint...)
-	require.NoError(t, writer.WriteHeader(&ar.Header{Name: "_go_.o", Mode: 0o644, Size: int64(len(object))}))
+	require.NoError(t, writer.WriteHeader(&goarchive.Header{Name: "_go_.o", Mode: 0o644, Size: int64(len(object))}))
 	_, err = writer.Write(object)
 	require.NoError(t, err)
 	require.NoError(t, file.Close())

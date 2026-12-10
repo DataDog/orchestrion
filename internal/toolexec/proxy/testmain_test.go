@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/blakesmith/ar"
+	goarchive "github.com/DataDog/orchestrion/internal/toolexec/archive"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,8 +23,8 @@ func TestTestMainMetadata(t *testing.T) {
 	file, err := os.OpenFile(archive, os.O_APPEND|os.O_WRONLY, 0o644)
 	require.NoError(t, err)
 	contents := []byte("go object header\n!\n\x00go120ld\x01\x23\x45\x67\x89\xab\xcd\xef")
-	writer := ar.NewWriter(file)
-	require.NoError(t, writer.WriteHeader(&ar.Header{Name: "_go_.o", Mode: 0o644, Size: int64(len(contents))}))
+	writer := goarchive.NewWriter(file)
+	require.NoError(t, writer.WriteHeader(&goarchive.Header{Name: "_go_.o", Mode: 0o644, Size: int64(len(contents))}))
 	_, err = writer.Write(contents)
 	require.NoError(t, err)
 	require.NoError(t, file.Close())
@@ -137,9 +137,9 @@ func writeTestMainMetadataArchive(t *testing.T, contents string) string {
 	path := filepath.Join(t.TempDir(), "main.a")
 	file, err := os.Create(path)
 	require.NoError(t, err)
-	writer := ar.NewWriter(file)
+	writer := goarchive.NewWriter(file)
 	require.NoError(t, writer.WriteGlobalHeader())
-	require.NoError(t, writer.WriteHeader(&ar.Header{Name: testMainFilename, Mode: 0o644, Size: int64(len(contents))}))
+	require.NoError(t, writer.WriteHeader(&goarchive.Header{Name: testMainFilename, Mode: 0o644, Size: int64(len(contents))}))
 	_, err = writer.Write([]byte(contents))
 	require.NoError(t, err)
 	require.NoError(t, file.Close())
