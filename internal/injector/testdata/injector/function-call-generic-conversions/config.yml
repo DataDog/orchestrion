@@ -1,9 +1,9 @@
 %YAML 1.1
 ---
 # Conversions to instantiated generic named types are type operations,
-# not generic function calls; they never match this path (matrix B09,
-# B10, B22 for the local form). Ctl is the positive control that proves
-# the aspect is live, so the missing wraps are meaningful non-matches.
+# not generic function calls. They never match this path. Ctl is the
+# positive control that proves the aspect is live, so the missing wraps
+# are meaningful non-matches.
 aspects:
   - join-point:
       one-of:

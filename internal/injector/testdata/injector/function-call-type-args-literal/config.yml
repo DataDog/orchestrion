@@ -1,7 +1,7 @@
 %YAML 1.1
 ---
 # Explicit calls inside function literals match without needing a
-# function declaration ancestor (matrix P03).
+# function declaration ancestor.
 aspects:
   - join-point:
       function-call: F

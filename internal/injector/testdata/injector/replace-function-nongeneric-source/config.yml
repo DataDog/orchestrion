@@ -2,7 +2,7 @@
 ---
 # A non-generic source call replaced by a generic target keeps the existing
 # whole-callee
-# replacement and lets the compiler infer the type arguments (matrix A19).
+# replacement and lets the compiler infer the type arguments.
 aspects:
   - join-point:
       function-call: Plain

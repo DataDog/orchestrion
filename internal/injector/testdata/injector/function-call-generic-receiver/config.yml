@@ -2,10 +2,10 @@
 ---
 # Methods of instantiated generic types are not free functions. The method
 # expressions Box[int].Get(b, 1) and (*Box[int]).Get(p, 1) must not match
-# this join point (matrix B06, B07).
+# this join point.
 #
-# The plain method call b.Get(1) DOES match the unqualified `Get` target,
-# on e4096f5 as well: the SelectorExpr branch compares only ident.Path (""
+# The plain method call b.Get(1) matches the unqualified `Get` target.
+# The SelectorExpr branch compares only ident.Path (""
 # for the local receiver b) with the target import path ("" for `Get`),
 # which is the pre-existing TODO in join/expression.go ("Must actually
 # look at whether ident.Name is the import of the relevant package path").

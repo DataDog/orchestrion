@@ -1,7 +1,7 @@
 %YAML 1.1
 ---
 # append-args on a partially instantiated call with spread arguments
-# keeps the explicit prefix and the spread semantics (matrix A03).
+# keeps the explicit prefix and the spread semantics.
 aspects:
   - join-point:
       function-call: Two

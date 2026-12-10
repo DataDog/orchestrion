@@ -2,7 +2,7 @@
 ---
 # Indexing a slice, array, pointer-to-array, or map of function values
 # is value indexing, not a generic instantiation: these calls never
-# match, whatever the index expression is (matrix B14-B20). Ctl is the
+# match, whatever the index expression is. Ctl is the
 # positive control that proves the aspect is live, so the missing wraps
 # are meaningful non-matches.
 aspects:
@@ -39,5 +39,6 @@ code: |-
     c := Handlers[key()]()
     d := Handlers[int]()
     e := Table["x"]()
+    _ = TableInt[0]()
     return a, b, c, d, e
   }

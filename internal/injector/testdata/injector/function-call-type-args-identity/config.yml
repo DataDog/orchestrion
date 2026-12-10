@@ -2,7 +2,7 @@
 ---
 # A same-package function that shares the target name never matches a target
 # configured with an
-# import path; the imported call does (matrix C12).
+# import path; the imported call does.
 aspects:
   - join-point:
       function-call: slices.Clone
@@ -20,6 +20,6 @@ code: |-
 
   func Use(xs []int) []int {
     var _ func(int) int
-    _ = Clone[int]
+    _ = Clone[int](1)
     return slices.Clone[[]int](xs)
   }

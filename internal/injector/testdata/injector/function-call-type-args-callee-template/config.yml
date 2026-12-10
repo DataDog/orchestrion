@@ -2,7 +2,7 @@
 ---
 # Reconstructing a call through {{ .AST.Fun }} retains the explicit type
 # arguments. Here they cannot be inferred from the nil argument, so the
-# reconstruction only compiles with the type arguments in place (matrix A07).
+# reconstruction only compiles with the type arguments in place.
 aspects:
   - join-point:
       function-call: slices.Clone

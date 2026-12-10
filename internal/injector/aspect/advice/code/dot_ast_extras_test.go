@@ -46,7 +46,7 @@ func compileForCall(t *testing.T, fx *contexttest.Fixture, callee string, tmpl s
 }
 
 // TestDotAstFunNameOnIndexedCallees covers {{ .AST.Fun.Name }} on index and
-// index-list callees: it must return the leaf function name (matrix A09). It
+// index-list callees: it must return the leaf function name. It
 // must not include the package or the type arguments.
 func TestDotAstFunNameOnIndexedCallees(t *testing.T) {
 	const src = `package test
@@ -75,7 +75,7 @@ func Use(xs []int) []int {
 }
 
 // TestDotAstFunNameOnNonFunctionIndexes pins the .Name contract for indexed
-// callees that are not generic instantiations (matrix T01, T02): the operand
+// callees that are not generic instantiations: the operand
 // identifier name is returned, and the empty string when the operand is not an
 // identifier or selector.
 func TestDotAstFunNameOnNonFunctionIndexes(t *testing.T) {
@@ -87,6 +87,7 @@ type Wrap[T any] []T
 
 var handlers = [][]func() int{{}}
 var flat = []func() int{}
+var s struct { Handlers []func() int }
 
 func mk() []func() int { return nil }
 
@@ -96,6 +97,7 @@ func Use() int {
 	_ = handlers[0][1]()
 	_ = mk()[0]()
 	_ = (flat)[0]()
+	_ = s.Handlers[0]()
 	return 0
 }
 `
@@ -105,6 +107,7 @@ func Use() int {
 		"handlers[0][1]": "", // Nested index operand: not an identifier or selector.
 		"mk()[0]":        "",
 		"(flat)[0]":      "",
+		"s.Handlers[0]":  "Handlers",
 	} {
 		t.Run(callee, func(t *testing.T) {
 			// The name is quoted so an empty result still compiles as a string
@@ -117,7 +120,7 @@ func Use() int {
 }
 
 // TestDotAstFunNameOnGenericTypeConversions covers .Name on a generic
-// conversion callee (matrix T01): it returns the operand name, while the
+// conversion callee: it returns the operand name, while the
 // function-call join point itself never matches it.
 func TestDotAstFunNameOnGenericTypeConversions(t *testing.T) {
 	const src = `package test
@@ -135,7 +138,7 @@ func Use() Wrap[int] {
 	assert.Equal(t, `"Wrap"`, contexttest.RenderExpr(result))
 }
 
-// TestDotAstFunNameReconstructionLosesTypeArguments covers matrix A10:
+// TestDotAstFunNameReconstructionLosesTypeArguments:
 // reconstructing a call through .Name alone succeeds at name lookup but loses
 // the explicit type arguments, so the reconstructed call fails type inference
 // when the arguments cannot be inferred from the values. Templates that must

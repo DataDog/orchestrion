@@ -1,7 +1,6 @@
 %YAML 1.1
 ---
-# append-args works on calls with one and two explicit type arguments
-# (matrix A01, A02).
+# append-args works on calls with one and two explicit type arguments.
 aspects:
   - join-point:
       one-of:

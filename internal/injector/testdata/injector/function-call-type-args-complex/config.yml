@@ -1,8 +1,7 @@
 %YAML 1.1
 ---
 # Type arguments may be arbitrary type expressions; they must survive the wrap
-# intact
-# (matrix C10).
+# intact.
 aspects:
   - join-point:
       function-call: F

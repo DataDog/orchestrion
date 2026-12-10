@@ -377,5 +377,5 @@ func (c *context) ResolveType(expr dst.Expr) types.Type {
 // conversions never pass this check.
 func IsGenericFunction(ctx AspectContext, expr dst.Expr) bool {
 	signature, ok := ctx.ResolveType(expr).(*types.Signature)
-	return ok && signature.TypeParams().Len() > 0
+	return ok && signature.Recv() == nil && signature.TypeParams().Len() > 0
 }

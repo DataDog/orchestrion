@@ -1,8 +1,7 @@
 %YAML 1.1
 ---
 # A type argument that is the caller's own type parameter is a type argument,
-# not a value index
-# (matrix C11).
+# not a value index.
 aspects:
   - join-point:
       function-call: F

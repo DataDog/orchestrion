@@ -9,7 +9,7 @@ func Clone[T any](v T) T { return v }
 
 func Use(xs []int) []int {
   var _ func(int) int
-  _ = Clone[int]
+  _ = Clone[int](1)
   return Mark(//line <generated>:1
 
 //line input.go:11

@@ -1,8 +1,7 @@
 %YAML 1.1
 ---
 # An import-path filter can exclude or admit explicit generic calls: the F
-# aspect excludes this module, the G aspect excludes a different path
-# (matrix J03).
+# aspect excludes this module, the G aspect excludes a different path.
 aspects:
   - id: exclude-self
     join-point:

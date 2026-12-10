@@ -1,7 +1,7 @@
 %YAML 1.1
 ---
 # append-args and replace-function both act on the same explicit call: the
-# appended values and the type arguments survive together (matrix A26).
+# appended values and the type arguments survive together.
 aspects:
   - join-point:
       function-call: One

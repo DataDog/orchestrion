@@ -2,7 +2,7 @@
 ---
 # A function-body aspect and a function-call aspect coexist: the body advice
 # prepends a statement, and the explicit call inside the body still receives
-# the call advice (matrix J06).
+# the call advice.
 aspects:
   - id: mark-entry
     join-point:

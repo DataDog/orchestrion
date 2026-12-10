@@ -1,8 +1,7 @@
 %YAML 1.1
 ---
 # inject-declarations activates at explicit call sites. The template derives
-# unique declaration names from the callee so that two matches compile
-# (matrix A24).
+# unique declaration names from the callee so that two matches compile.
 aspects:
   - join-point:
       one-of:

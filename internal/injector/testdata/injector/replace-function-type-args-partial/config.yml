@@ -1,8 +1,7 @@
 %YAML 1.1
 ---
 # A partially explicit call keeps exactly the supplied prefix; the replacement
-# infers the rest
-# (matrix A12).
+# infers the rest.
 aspects:
   - join-point:
       function-call: slices.Clone

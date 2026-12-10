@@ -2,7 +2,7 @@
 ---
 # Partial instantiation (some type arguments explicit, the rest inferred from
 # the value arguments)
-# matches like a fully explicit call (matrix C08, C09).
+# matches like a fully explicit call.
 aspects:
   - join-point:
       one-of:

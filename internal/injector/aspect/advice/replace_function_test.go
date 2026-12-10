@@ -83,7 +83,7 @@ func splitTarget(t *testing.T, symbol string) (path string, name string) {
 
 // TestReplaceFunctionTypeArgs covers replace-function on confirmed generic
 // instantiations: only the function operand is replaced, and the explicit
-// type arguments are retained in their original order (matrix A11-A17). Valid
+// type arguments are retained in their original order. Valid
 // outputs type-check; incompatible replacements produce the compiler error the
 // retained type list causes, never silently adapted arguments.
 func TestReplaceFunctionTypeArgs(t *testing.T) {
@@ -93,8 +93,6 @@ func TestReplaceFunctionTypeArgs(t *testing.T) {
 		src string
 		// extra declares synthetic external packages (path -> source).
 		extra map[string]string
-		// imports is the import block of the source, if any.
-		imports string
 		// callee is the rendered callee the advice is applied to.
 		callee string
 		// target is the replacement symbol.
@@ -210,7 +208,7 @@ func TestReplaceFunctionTypeArgs(t *testing.T) {
 // TestReplaceFunctionIndexedCallee guards whole-callee replacement for indexed
 // callees that are not confirmed generic instantiations: ordinary value
 // indexes, callees without type information, and non-function index-list
-// operands such as generic type conversions (matrix A20-A22). The saved
+// operands such as generic type conversions. The saved
 // prototype unwrapped all of these; it must not regress that way.
 func TestReplaceFunctionIndexedCallee(t *testing.T) {
 	t.Run("value index", func(t *testing.T) {
@@ -262,8 +260,7 @@ func Use(f func(int) string) genlib.Pair[int, string] {
 }
 
 // TestReplaceFunctionTypeArgsStructure asserts that a confirmed instantiation
-// keeps its type arguments, value arguments, and spread syntax untouched
-// (matrix replacement invariant, steps 1-3).
+// keeps its type arguments, value arguments, and spread syntax untouched.
 func TestReplaceFunctionTypeArgsStructure(t *testing.T) {
 	t.Run("index list", func(t *testing.T) {
 		src := "package test\n" + redirectDecls + `
@@ -302,7 +299,7 @@ func Use(xs []string) string {
 		redirected, ok := call.Fun.(*dst.IndexListExpr)
 		require.True(t, ok, "the index list must be preserved")
 		assert.Equal(t, "Variadic2R", contexttest.RenderExpr(redirected.X))
-		require.NotNil(t, call.Ellipsis, "the spread syntax must be preserved")
+		require.True(t, call.Ellipsis, "the spread syntax must be preserved")
 		require.NoError(t, contexttest.CheckSource(t, redirectImportPath, fx.Source(t), nil))
 	})
 }

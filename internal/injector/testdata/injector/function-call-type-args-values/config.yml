@@ -2,7 +2,7 @@
 ---
 # An instantiation stored in a variable is a value, not a call; an
 # indirect call through the stored value does not match the original
-# target (matrix B01, B02). Ctl is the positive control that proves the
+# target. Ctl is the positive control that proves the
 # aspect is live, so the missing wraps are meaningful non-matches.
 aspects:
   - join-point:

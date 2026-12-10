@@ -2,7 +2,7 @@
 ---
 # A replacement with more type parameters than were supplied explicitly compiles
 # when the value
-# arguments infer the remainder (matrix A13).
+# arguments infer the remainder.
 aspects:
   - join-point:
       function-call: V3

@@ -68,7 +68,7 @@ func New(t testing.TB, importPath string, src string, extraSources map[string]st
 
 	fset := token.NewFileSet()
 	imp := &testImporter{
-		fallback: importer.ForCompiler(fset, "source", nil),
+		fallback: importer.ForCompiler(fset, runtime.Compiler, nil),
 		packages: make(map[string]*types.Package, len(extraSources)),
 	}
 

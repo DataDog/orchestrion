@@ -113,7 +113,7 @@ func (tc matchCase) run(t *testing.T) {
 
 // TestFunctionCallMatchesTypeArgs covers direct calls with explicit type
 // arguments: every qualification form, every supplied arity, and target
-// identity (matrix C01-C13, C16, S01-S03).
+// identity.
 func TestFunctionCallMatchesTypeArgs(t *testing.T) {
 	for _, tc := range []matchCase{
 		{
@@ -361,7 +361,7 @@ func Use(xs []int) bool {
 
 // TestFunctionCallMatchesVendoredPathParity asserts that a generic call and a
 // non-generic call from the same package match through the same canonical
-// package path (matrix C16). Vendored modules resolve to the same import path
+// package path. Vendored modules resolve to the same import path
 // at type-checking time, so parity here is what a -mod=vendor build observes.
 func TestFunctionCallMatchesVendoredPathParity(t *testing.T) {
 	src := buildSrc("\"slices\"", `
@@ -383,7 +383,7 @@ func Use(xs []int) bool {
 }
 
 // TestFunctionCallMatchesTypeArgsBoundaries covers the callees that must stay
-// outside the new explicit-instantiation matching path (matrix B01-B12, B14-B23).
+// outside the new explicit-instantiation matching path.
 // All of these must remain non-matches before and after the fix.
 func TestFunctionCallMatchesTypeArgsBoundaries(t *testing.T) {
 	for _, tc := range []matchCase{
@@ -639,7 +639,7 @@ func Use(f func(int) int) AliasPair[int] {
 }
 
 // TestFunctionCallMatchesTypeArgsNested covers indexed calls nested inside
-// other calls, literals, and initializers (matrix P01-P04).
+// other calls, literals, and initializers.
 func TestFunctionCallMatchesTypeArgsNested(t *testing.T) {
 	for _, tc := range []matchCase{
 		{
@@ -681,7 +681,7 @@ var value = F[int](1)
 }
 
 // TestFunctionCallMatchesTypeArgsNestedCalls asserts that each call in a
-// nested instantiation matches its own target exactly once (matrix P02).
+// nested instantiation matches its own target exactly once.
 func TestFunctionCallMatchesTypeArgsNestedCalls(t *testing.T) {
 	fx := contexttest.New(t, testImportPath, buildSrc("", `
 func Use() string {
@@ -700,7 +700,7 @@ func Use() string {
 
 // TestFunctionCallMatchesTypeArgsUnresolved covers indexed callees whose
 // operand has no usable type information: missing node-map entries, missing
-// type entries, and non-generic or named operands (matrix P06, P07, B10). The
+// type entries, and non-generic or named operands. The
 // matcher must fail closed, never panic, and never fall back to syntax-only
 // unwrapping.
 func TestFunctionCallMatchesTypeArgsUnresolved(t *testing.T) {
@@ -784,7 +784,7 @@ func Use() int {
 // TestFunctionCallTypeArgsInvalidInput covers invalid source: a generic method
 // declaration, an attempted call of a struct literal, and a non-type type
 // argument. All of these must be rejected by the type checker before any
-// matching happens (matrix B08, B13, P08).
+// matching happens.
 func TestFunctionCallTypeArgsInvalidInput(t *testing.T) {
 	for name, src := range map[string]string{
 		"method with type parameters": `package test
@@ -826,7 +826,7 @@ func Use() int {
 }
 
 // TestFunctionCallTypeArgsCombinators covers one-of, all-of with import-path,
-// and not combinators over explicit instantiations (matrix J01, J02, J04).
+// and not combinators over explicit instantiations.
 func TestFunctionCallTypeArgsCombinators(t *testing.T) {
 	newFixture := func(t *testing.T) *contexttest.Fixture {
 		return contexttest.New(t, testImportPath, buildSrc("", `
@@ -862,7 +862,7 @@ func Use() (int, string) {
 }
 
 // TestFunctionCallTypeArgsFunctionBodyBoundary asserts that a call node never
-// matches a function-body join point, regardless of instantiation (matrix J05).
+// matches a function-body join point, regardless of instantiation.
 func TestFunctionCallTypeArgsFunctionBodyBoundary(t *testing.T) {
 	fx := contexttest.New(t, testImportPath, buildSrc("", `
 func Use() int {
@@ -874,7 +874,7 @@ func Use() int {
 }
 
 // TestFunctionCallTypeArgsPrefilters covers the package and file prefilters
-// for every qualification form: they must not discard a true match (matrix J07).
+// for every qualification form: they must not discard a true match.
 func TestFunctionCallTypeArgsPrefilters(t *testing.T) {
 	tests := []struct {
 		name         string

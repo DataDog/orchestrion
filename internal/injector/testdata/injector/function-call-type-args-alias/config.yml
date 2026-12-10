@@ -2,7 +2,7 @@
 ---
 # An aliased import resolves to the canonical import path, so an explicit
 # instantiation through the
-# alias matches a target configured with the canonical path (matrix C03).
+# alias matches a target configured with the canonical path.
 aspects:
   - join-point:
       function-call: slices.Clone

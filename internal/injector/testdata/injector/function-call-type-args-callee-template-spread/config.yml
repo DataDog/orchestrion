@@ -2,7 +2,7 @@
 ---
 # Reconstructing a spread call must keep the ellipsis through
 # {{ .AST.Ellipsis }}: dropping it would change a spread call into a
-# single-argument call (matrix A08).
+# single-argument call.
 aspects:
   - join-point:
       function-call: slices.Concat

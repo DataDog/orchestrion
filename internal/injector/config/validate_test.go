@@ -25,7 +25,7 @@ func TestSchemaValidity(t *testing.T) {
 // TestFunctionCallAndReplaceFunctionStringValues checks that the plain string
 // values for `function-call` and `replace-function` keep validating against the
 // schema. The explicit generic-call support changes matching behavior only; it
-// must not change the configuration format (matrix D04).
+// must not change the configuration format.
 func TestFunctionCallAndReplaceFunctionStringValues(t *testing.T) {
 	document := map[string]any{
 		"meta": map[string]any{

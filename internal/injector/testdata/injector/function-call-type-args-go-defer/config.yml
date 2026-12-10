@@ -1,8 +1,7 @@
 %YAML 1.1
 ---
 # Explicit calls in go and defer statements keep their placement while
-# receiving call advice (matrix P05; wrap-expression is excluded here on
-# purpose, see the test matrix notes).
+# receiving call advice. This fixture excludes wrap-expression.
 aspects:
   - id: wait-appended
     join-point:

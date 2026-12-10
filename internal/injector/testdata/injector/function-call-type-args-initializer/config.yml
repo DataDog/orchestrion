@@ -1,7 +1,7 @@
 %YAML 1.1
 ---
 # Explicit calls in package-level initializers match, including through
-# an import-path filter on the containing package (matrix P04, J08).
+# an import-path filter on the containing package.
 aspects:
   - join-point:
       all-of:

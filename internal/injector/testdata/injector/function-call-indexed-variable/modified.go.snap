@@ -25,5 +25,6 @@ func Use() (int, int, int, int, string) {
   c := Handlers[key()]()
   d := Handlers[int]()
   e := Table["x"]()
+  _ = TableInt[0]()
   return a, b, c, d, e
 }

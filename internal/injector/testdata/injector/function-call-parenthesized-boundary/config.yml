@@ -2,7 +2,7 @@
 ---
 # Parenthesized callees stay outside the function-call join point, with
 # or without explicit type arguments, and so do calls through a
-# parenthesized slice of functions (matrix B03, B04, B05). Ctl is the
+# parenthesized slice of functions. Ctl is the
 # positive control that proves the aspect is live, so the missing wraps
 # are meaningful non-matches.
 aspects:

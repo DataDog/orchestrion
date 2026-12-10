@@ -1,7 +1,7 @@
 %YAML 1.1
 ---
 # add-blank-import activates at explicit call sites and adds the import once
-# per file, even when two calls match (matrix A23).
+# per file, even when two calls match.
 aspects:
   - join-point:
       function-call: F

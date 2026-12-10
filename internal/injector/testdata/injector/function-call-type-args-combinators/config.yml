@@ -1,7 +1,7 @@
 %YAML 1.1
 ---
 # one-of matches each of its explicit targets once, and all-of combines a
-# function call with the caller's import path (matrix J01, J02).
+# function call with the caller's import path.
 aspects:
   - join-point:
       one-of:

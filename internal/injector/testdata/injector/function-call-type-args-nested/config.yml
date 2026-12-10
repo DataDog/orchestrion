@@ -1,7 +1,7 @@
 %YAML 1.1
 ---
 # The inner explicit instantiation matches; the outer call whose callee
-# is itself a call result stays unmatched (matrix P01, P02).
+# is itself a call result stays unmatched.
 aspects:
   - join-point:
       one-of:

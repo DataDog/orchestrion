@@ -114,7 +114,7 @@ func importsOf(t *testing.T, src string) []string {
 }
 
 // TestInjectorTypeArgsRuntime verifies the runtime behavior of advice on
-// explicit generic calls (matrix A04, A27): wrapping counts every matched
+// explicit generic calls: wrapping counts every matched
 // call exactly once, and append-args on a spread call evaluates the caller's
 // slice expression once, preserves its backing array, and appends the
 // configured values. The Connect-shaped call is the issue's motivating

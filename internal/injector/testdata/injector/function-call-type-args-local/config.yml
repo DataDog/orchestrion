@@ -1,8 +1,8 @@
 %YAML 1.1
 ---
 # Explicit instantiations of same-package generic functions match their
-# unqualified target name
-# (matrix C01, C05, C06, C07). The advice context stays on the complete call.
+# unqualified target name.
+# The advice context stays on the complete call.
 aspects:
   - join-point:
       one-of:
