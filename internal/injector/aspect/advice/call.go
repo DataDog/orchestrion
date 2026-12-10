@@ -150,15 +150,8 @@ func (r *redirectCall) Apply(ctx context.AdviceContext) (bool, error) {
 	// (ordinary value indexes, or callees without type information), keep the
 	// historical whole-callee replacement.
 	callee := &node.Fun
-	switch indexed := node.Fun.(type) {
-	case *dst.IndexExpr:
-		if context.IsGenericFunction(ctx, indexed.X) {
-			callee = &indexed.X
-		}
-	case *dst.IndexListExpr:
-		if context.IsGenericFunction(ctx, indexed.X) {
-			callee = &indexed.X
-		}
+	if target, ok := context.InstantiatedFunctionTarget(ctx, node.Fun); ok {
+		callee = target
 	}
 
 	if id, ok := (*callee).(*dst.Ident); ok {

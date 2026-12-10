@@ -29,7 +29,7 @@ func TestFunctionCallSchemaDocumentation(t *testing.T) {
 				"type checker confirms that the operand is a generic function",
 				"When that type information is unavailable, an indexed callee does not match",
 				"Ordinary indexing of function values and generic type conversions do not match",
-				"Parenthesized callees, indirect calls through stored function values, and methods of generic types do not match",
+				"Parenthesized callees, indirect calls through stored function values, and explicit instantiations of methods of generic types do not match",
 			},
 		},
 		{
@@ -41,7 +41,7 @@ func TestFunctionCallSchemaDocumentation(t *testing.T) {
 				"A non-generic replacement cannot accept retained type arguments",
 				"Incompatible replacements produce invalid Go code that the compiler rejects",
 				"including ordinary value indexes and indexed callees without type information, the advice replaces the whole callee",
-				"does not infer, remove, or reorder explicit type arguments",
+				"On the operand-only path, the advice does not infer, remove, or reorder explicit type arguments",
 			},
 		},
 	} {

@@ -237,3 +237,42 @@ func TestFunc(i int, s string, m MyInt, ms *MyStruct) (int, error) {
 		})
 	}
 }
+
+type objectContext struct {
+	AspectContext
+	object types.Object
+}
+
+func (c objectContext) ObjectOf(dst.Expr) types.Object { return c.object }
+
+func TestInstantiatedFunctionTarget(t *testing.T) {
+	t.Parallel()
+
+	tp := types.NewTypeParam(types.NewTypeName(token.NoPos, nil, "T", nil), types.Universe.Lookup("any").Type())
+	sig := types.NewSignatureType(nil, nil, []*types.TypeParam{tp}, nil, nil, false)
+	ctx := objectContext{object: types.NewFunc(token.NoPos, nil, "F", sig)}
+	operand := &dst.Ident{Name: "F"}
+	single := &dst.IndexExpr{X: operand, Index: &dst.Ident{Name: "int"}}
+	multiple := &dst.IndexListExpr{X: operand, Indices: []dst.Expr{&dst.Ident{Name: "int"}, &dst.Ident{Name: "string"}}}
+
+	for _, tc := range []struct {
+		name string
+		expr dst.Expr
+		want *dst.Expr
+	}{
+		{name: "single type argument", expr: single, want: &single.X},
+		{name: "multiple type arguments", expr: multiple, want: &multiple.X},
+		{name: "not indexed", expr: operand},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			target, ok := InstantiatedFunctionTarget(ctx, tc.expr)
+			assert.Equal(t, tc.want != nil, ok)
+			assert.Same(t, tc.want, target)
+		})
+	}
+
+	target, ok := InstantiatedFunctionTarget(objectContext{}, single)
+	assert.False(t, ok)
+	assert.Nil(t, target)
+}

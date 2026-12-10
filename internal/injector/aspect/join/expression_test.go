@@ -7,6 +7,7 @@ package join
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"go/version"
 	"runtime"
@@ -776,8 +777,10 @@ func Use() int {
 		// A named function type has an underlying *types.Signature; the guard must
 		// not reach through Underlying, or conversions such as Callback[int](f)
 		// would be treated as generic calls.
-		underlying := types.NewSignatureType(nil, nil, nil, types.NewTuple(), types.NewTuple(), false)
-		named := types.NewNamed(types.NewTypeName(0, types.NewPackage(testImportPath, "test"), "Callback", nil), underlying, nil)
+		pkg := types.NewPackage(testImportPath, "test")
+		tp := types.NewTypeParam(types.NewTypeName(token.NoPos, pkg, "T", nil), types.Universe.Lookup("any").Type())
+		underlying := types.NewSignatureType(nil, nil, []*types.TypeParam{tp}, types.NewTuple(), types.NewTuple(), false)
+		named := types.NewNamed(types.NewTypeName(token.NoPos, pkg, "Callback", nil), underlying, nil)
 		fx.Info.Uses[astIdent] = named.Obj()
 
 		assertMatches(t, fx, FunctionCall("", "F"), "F", map[string]bool{"F[int]": false})

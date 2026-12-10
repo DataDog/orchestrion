@@ -41,6 +41,9 @@ import (
 	"github.com/dave/dst/dstutil"
 )
 
+// Go 1.27 accepts generic methods, which must stay invalid in these fixtures.
+const defaultGoVersion = "go1.26"
+
 // Fixture is a type-checked, decorated source file, along with everything
 // needed to build real aspect contexts for its nodes.
 type Fixture struct {
@@ -65,7 +68,7 @@ type Fixture struct {
 // references to packages that are not available as real dependencies.
 func New(t testing.TB, importPath string, src string, extraSources map[string]string) *Fixture {
 	t.Helper()
-	return NewWithGoVersion(t, "go1.26", importPath, src, extraSources)
+	return NewWithGoVersion(t, defaultGoVersion, importPath, src, extraSources)
 }
 
 // NewWithGoVersion builds a fixture with the specified Go language version.
@@ -295,7 +298,7 @@ func TypeCheckError(t testing.TB, importPath string, src string) error {
 
 	fset := token.NewFileSet()
 	imp := &testImporter{fallback: importer.ForCompiler(fset, runtime.Compiler, nil), packages: nil}
-	_, err := tryTypeCheck(fset, types.Config{Importer: imp, GoVersion: "go1.26"}, importPath, src)
+	_, err := tryTypeCheck(fset, types.Config{Importer: imp, GoVersion: defaultGoVersion}, importPath, src)
 	if err == nil {
 		t.Fatalf("expected %q to be rejected by the type checker", importPath)
 	}
@@ -314,10 +317,10 @@ func CheckSource(t testing.TB, importPath string, src string, extraSources map[s
 		packages: make(map[string]*types.Package, len(extraSources)),
 	}
 	for path, source := range extraSources {
-		imp.packages[path] = typeCheck(t, fset, types.Config{Importer: imp, GoVersion: "go1.26"}, path, source).Package
+		imp.packages[path] = typeCheck(t, fset, types.Config{Importer: imp, GoVersion: defaultGoVersion}, path, source).Package
 	}
 
-	_, err := tryTypeCheck(fset, types.Config{Importer: imp, GoVersion: "go1.26"}, importPath, src)
+	_, err := tryTypeCheck(fset, types.Config{Importer: imp, GoVersion: defaultGoVersion}, importPath, src)
 	return err
 }
 

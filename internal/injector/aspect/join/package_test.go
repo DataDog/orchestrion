@@ -471,6 +471,7 @@ type mockAspectContext struct {
 	importPath string
 }
 
+func (*mockAspectContext) ObjectOf(dst.Expr) types.Object  { return nil }
 func (*mockAspectContext) Chain() *context.NodeChain       { return nil }
 func (*mockAspectContext) Node() dst.Node                  { return nil }
 func (*mockAspectContext) Parent() context.AspectContext   { return nil }

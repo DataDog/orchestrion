@@ -445,6 +445,7 @@ type functionTestContext struct {
 	node dst.Node
 }
 
+func (functionTestContext) ObjectOf(dst.Expr) types.Object      { return nil }
 func (functionTestContext) Chain() *aspectcontext.NodeChain     { return nil }
 func (ctx functionTestContext) Node() dst.Node                  { return ctx.node }
 func (functionTestContext) Parent() aspectcontext.AspectContext { return nil }
