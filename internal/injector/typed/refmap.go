@@ -65,6 +65,13 @@ func (r *ReferenceMap) AddImport(file *dst.File, nodes []dst.Node, path string, 
 		panic("nodeChain must not be empty")
 	}
 
+	if localName == "_" {
+		// An existing import already initializes the package. Do not plan it again.
+		if _, imported := hasImport(file, path); imported {
+			return false
+		}
+	}
+
 	if r.requests == nil {
 		r.requests = make(map[string]*importRequest)
 	}
@@ -75,11 +82,6 @@ func (r *ReferenceMap) AddImport(file *dst.File, nodes []dst.Node, path string, 
 	}
 
 	if localName == "_" {
-		// Blank request: the file already importing the path (under any name, dot, or blank)
-		// means the package is imported and initialized already; nothing is left to do.
-		if _, imported := hasImport(file, path); imported {
-			return false
-		}
 		req.blank = true
 		return r.add(path, ImportStatement)
 	}

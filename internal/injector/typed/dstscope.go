@@ -43,7 +43,9 @@ func newDstScopes(file *dst.File) *dstScopes {
 		case *dst.FuncDecl:
 			// Method names occupy the method namespace of their type; only the function name
 			// itself is a package-level identifier.
-			s.declaredNames[decl.Name.Name] = true
+			if decl.Recv == nil {
+				s.declaredNames[decl.Name.Name] = true
+			}
 		case *dst.GenDecl:
 			for _, spec := range decl.Specs {
 				switch spec := spec.(type) {
@@ -98,6 +100,26 @@ func (s *dstScopes) shadowedAt(ref dst.Node, name string) bool {
 			if fieldListDeclares(ancestor.TypeParams, name) {
 				return true
 			}
+		case *dst.GenDecl:
+			if _, local := s.parents[ancestor].(*dst.DeclStmt); !local {
+				break
+			}
+			for _, spec := range ancestor.Specs {
+				// A local type scopes its own expression. Values scope only later specs.
+				if typ, ok := spec.(*dst.TypeSpec); ok && identIs(typ.Name, name) {
+					return true
+				}
+				if spec == child {
+					break
+				}
+				if value, ok := spec.(*dst.ValueSpec); ok {
+					for _, ident := range value.Names {
+						if ident.Name == name {
+							return true
+						}
+					}
+				}
+			}
 		case *dst.BlockStmt:
 			if s.listShadows(ancestor.List, ancestor, child, name) {
 				return true
@@ -114,7 +136,7 @@ func (s *dstScopes) shadowedAt(ref dst.Node, name string) bool {
 			}
 		case *dst.RangeStmt:
 			// The range variables scope the loop body, but not the range expression.
-			if child != ancestor.X && (identIs(ancestor.Key, name) || identIs(ancestor.Value, name)) {
+			if ancestor.Tok == token.DEFINE && child != ancestor.X && (identIs(ancestor.Key, name) || identIs(ancestor.Value, name)) {
 				return true
 			}
 		case *dst.SwitchStmt:

@@ -13,6 +13,7 @@ import (
 	"go/types"
 	"maps"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/dave/dst"
@@ -1331,4 +1332,131 @@ func join() { os.Getenv("HOME") }
 		wants:    []want{{path: "strings", specs: []string{"__orchestrion_strings"}, refs: importStmtRefs}},
 	}
 	runScenario(t, scenario)
+}
+
+func TestImportAliasPlanningDeclarationScopes(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		path     string
+		body     string
+		shadowed bool
+	}{
+		{
+			name: "method-name",
+			body: `type receiver struct{}
+func (receiver) str() {}
+func use() { str.ToLower("") }`,
+		},
+		{
+			name:     "var-earlier-spec",
+			body:     `func use() { var (local = 1; b = str.ToLower("")); _, _ = local, b }`,
+			shadowed: true,
+		},
+		{
+			name: "var-own-rhs",
+			body: `func use() { var local = str.ToLower(""); _ = local }`,
+		},
+		{
+			name: "var-later-spec",
+			body: `func use() { var (b = str.ToLower(""); local = 1); _, _ = local, b }`,
+		},
+		{
+			name:     "const-earlier-spec",
+			path:     "time",
+			body:     `func use() { const (local = 1; b = str.Second) }`,
+			shadowed: true,
+		},
+		{
+			name: "const-own-rhs",
+			path: "time",
+			body: `func use() { const local = str.Second }`,
+		},
+		{
+			name:     "type-own-expression",
+			body:     `func use() { type local struct { f str.Reader } }`,
+			shadowed: true,
+		},
+		{
+			name:     "type-earlier-spec",
+			body:     `func use() { type (local int; b struct { f str.Reader }) }`,
+			shadowed: true,
+		},
+		{
+			name: "type-later-spec",
+			body: `func use() { type (b struct { f str.Reader }; local int) }`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := tc.path
+			if path == "" {
+				path = "strings"
+			}
+			env := decoratePackage(t, []srcFile{src("package test\nimport str " + strconv.Quote(path) + "\n" + tc.body)})[0]
+			dst.Inspect(env.file, func(node dst.Node) bool {
+				if ident, ok := node.(*dst.Ident); ok && ident.Path == "" && ident.Name == "local" {
+					ident.Name = "str"
+				}
+				return true
+			})
+			rm := NewReferenceMap(env.nodeMap, env.scopes)
+			require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, path, path))
+			require.Equal(t, tc.shadowed, rm.AddSyntheticImports(env.file))
+			alias := "str"
+			if tc.shadowed {
+				alias = "__orchestrion_" + path
+			}
+			env.requireSpec(t, path, alias)
+		})
+	}
+}
+
+func TestImportAliasPlanningBlankRequestAlreadyImportedWithoutScopes(t *testing.T) {
+	env := decoratePackage(t, []srcFile{src(`package test
+import "strings"
+func use() { strings.ToLower("") }
+`)})[0]
+	rm := NewReferenceMap(nil, nil)
+	require.False(t, rm.AddImport(env.file, []dst.Node{env.file}, "strings", "_"))
+	require.False(t, rm.AddSyntheticImports(env.file))
+	env.requireSpec(t, "strings", "")
+	require.Empty(t, rm.Map())
+}
+
+func TestImportAliasPlanningRangeAssignment(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		alias string
+		code  string
+	}{
+		{
+			name:  "key",
+			alias: "Stdout",
+			code: `package test
+import Stdout "os"
+func use() {
+  for Stdout.Stdout = range map[*Stdout.File]int{} {
+    Stdout.Getenv("HOME")
+  }
+}`,
+		},
+		{
+			name:  "value",
+			alias: "Args",
+			code: `package test
+import Args "os"
+func use() {
+  for _, Args.Args = range [][]string{} {
+    Args.Getenv("HOME")
+  }
+}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := decoratePackage(t, []srcFile{src(tc.code)})[0]
+			rm := NewReferenceMap(env.nodeMap, env.scopes)
+			require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "os", "os"))
+			require.False(t, rm.AddSyntheticImports(env.file))
+			env.requireSpec(t, "os", tc.alias)
+		})
+	}
 }
