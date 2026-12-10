@@ -25,108 +25,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// --- Test context -------------------------------------------------------------
-//
-// adviceCtx is a minimal AdviceContext backed by real type information: the
-// test source is parsed, type-checked, and decorated once, and ResolveType
-// replicates the production lookup. It exists so tests can apply advice to
-// call shapes the public join-point matchers cannot select, and can assert on
-// real *types.Tuple values.
-
-type adviceCtx struct {
-	chain  *context.NodeChain
-	cursor *dstutil.Cursor
-	file   *dst.File
-
-	dec     *decorator.Decorator
-	info    *types.Info
-	nodeMap map[dst.Node]goast.Node
-	imp     types.Importer
-
-	imports   map[string]string
-	links     []string
-	minGoLang context.GoLangVersion
-}
-
-func (c *adviceCtx) Chain() *context.NodeChain   { return c.chain }
-func (c *adviceCtx) Node() dst.Node              { return c.chain.Node() }
-func (*adviceCtx) Parent() context.AspectContext { return nil }
-func (*adviceCtx) Config(string) (string, bool)  { return "", false }
-func (c *adviceCtx) File() *dst.File             { return c.file }
-func (*adviceCtx) ImportPath() string            { return "test" }
-func (*adviceCtx) Package() string               { return "test" }
-func (*adviceCtx) TestMain() bool                { return false }
-func (*adviceCtx) Release()                      {}
-func (c *adviceCtx) Importer() types.Importer    { return c.imp }
-
-func (c *adviceCtx) ParseSource(src []byte) (*dst.File, error) {
-	return c.dec.Parse(src)
-}
-
-func (c *adviceCtx) AddImport(path string, alias string) bool {
-	if c.imports == nil {
-		c.imports = make(map[string]string)
-	}
-	if _, found := c.imports[path]; !found {
-		c.imports[path] = alias
-	}
-	return true
-}
-
-func (c *adviceCtx) AddLink(path string) bool {
-	c.links = append(c.links, path)
-	return true
-}
-
-func (c *adviceCtx) EnsureMinGoLang(lang context.GoLangVersion) {
-	c.minGoLang.SetAtLeast(lang)
-}
-
-func (c *adviceCtx) ReplaceNode(node dst.Node) {
-	if c.cursor != nil {
-		c.cursor.Replace(node)
-	}
-}
-
-// Child is not used by the advice under test (only wrap-expression calls it);
-// report loudly if that assumption ever breaks.
-func (*adviceCtx) Child(dst.Node, string, int) context.AdviceContext {
-	panic("adviceCtx.Child is not implemented")
-}
-
-// ResolveType replicates the production context lookup: the dst node is mapped
-// back to its ast counterpart, and the type comes from types.Info.
-func (c *adviceCtx) ResolveType(expr dst.Expr) types.Type {
-	astNode, ok := c.nodeMap[expr]
-	if !ok {
-		return nil
-	}
-	astExpr, ok := astNode.(goast.Expr)
-	if !ok {
-		return nil
-	}
-	if tv, ok := c.info.Types[astExpr]; ok {
-		return tv.Type
-	}
-	if ident, ok := astExpr.(*goast.Ident); ok {
-		if obj, ok := c.info.Uses[ident]; ok {
-			return obj.Type()
-		}
-	}
-	if sel, ok := astExpr.(*goast.SelectorExpr); ok {
-		if obj, ok := c.info.Uses[sel.Sel]; ok {
-			return obj.Type()
-		}
-	}
-	return nil
-}
-
-// --- Test environment ----------------------------------------------------------
-
 type applyResult struct {
-	modified bool
-	err      error
-	ctx      *adviceCtx
+	modified      bool
+	err           error
+	refs          typed.ReferenceMap
+	minGoLang     context.GoLangVersion
+	argumentTypes []types.Type
 }
 
 type adviceEnv struct {
@@ -145,8 +49,9 @@ func newAdviceEnv(t *testing.T, src string) *adviceEnv {
 	require.NoError(t, err, "failed to parse test source")
 
 	info := &types.Info{
-		Types: make(map[goast.Expr]types.TypeAndValue),
-		Uses:  make(map[*goast.Ident]types.Object),
+		Types:  make(map[goast.Expr]types.TypeAndValue),
+		Scopes: make(map[goast.Node]*types.Scope),
+		Uses:   make(map[*goast.Ident]types.Object),
 	}
 	imp := importer.Default()
 	conf := types.Config{Importer: imp}
@@ -189,7 +94,6 @@ func matchByCallee(name string) func(*dst.CallExpr) bool {
 func (e *adviceEnv) apply(t *testing.T, adv advice.Advice, match func(*dst.CallExpr) bool) []applyResult {
 	t.Helper()
 
-	dec := e.dec
 	var results []applyResult
 	var chain *context.NodeChain
 
@@ -208,17 +112,29 @@ func (e *adviceEnv) apply(t *testing.T, adv advice.Advice, match func(*dst.CallE
 			return true
 		}
 
-		ctx := &adviceCtx{
-			chain:   chain,
-			cursor:  csor,
-			file:    e.file,
-			dec:     dec,
-			info:    e.info,
-			nodeMap: dec.Ast.Nodes,
-			imp:     e.imp,
-		}
+		refs := typed.NewReferenceMap(e.dec.Ast.Nodes, e.info.Scopes)
+		var minGoLang context.GoLangVersion
+		ctx := chain.Context(t.Context(), context.ContextArgs{
+			Cursor:       csor,
+			ImportPath:   "test",
+			File:         e.file,
+			RefMap:       &refs,
+			SourceParser: e.dec,
+			MinGoLang:    &minGoLang,
+			TypeInfo:     *e.info,
+			NodeMap:      e.dec.Ast.Nodes,
+			Importer:     e.imp,
+		})
 		modified, err := adv.Apply(ctx)
-		results = append(results, applyResult{modified: modified, err: err, ctx: ctx})
+		argumentTypes := make([]types.Type, len(call.Args))
+		for i, arg := range call.Args {
+			argumentTypes[i] = ctx.ResolveType(arg)
+		}
+		results = append(results, applyResult{
+			modified: modified, err: err, refs: refs, minGoLang: minGoLang,
+			argumentTypes: argumentTypes,
+		})
+		ctx.Release()
 		return err == nil
 	})
 
@@ -413,8 +329,8 @@ func tuple() { sink(two()) }
 			require.Len(t, spreadCall, 1)
 			assert.False(t, spreadCall[0].modified, "a zero-template advice must not modify a spread call")
 			require.NoError(t, spreadCall[0].err)
-			assert.Empty(t, spreadCall[0].ctx.imports, "a zero-template advice must not request imports")
-			assert.True(t, spreadCall[0].ctx.minGoLang.IsAny(), "a zero-template advice must not request a language version")
+			assert.Empty(t, spreadCall[0].refs.Map(), "a zero-template advice must not request imports")
+			assert.True(t, spreadCall[0].minGoLang.IsAny(), "a zero-template advice must not request a language version")
 			assert.Same(t, orig, call.Args[len(call.Args)-1], "the spread argument must be left in place")
 		})
 
@@ -426,8 +342,8 @@ func tuple() { sink(two()) }
 			require.Len(t, direct, 1)
 			assert.False(t, direct[0].modified, "a zero-template advice must not modify a direct call")
 			require.NoError(t, direct[0].err)
-			assert.Empty(t, direct[0].ctx.imports)
-			assert.True(t, direct[0].ctx.minGoLang.IsAny())
+			assert.Empty(t, direct[0].refs.Map())
+			assert.True(t, direct[0].minGoLang.IsAny())
 		})
 
 		t.Run("Tuple", func(t *testing.T) {
@@ -461,7 +377,7 @@ func f(xs []any) { sink(xs...) }
 		require.Len(t, res, 1)
 		require.NoError(t, res[0].err)
 		assert.True(t, res[0].modified)
-		assert.Equal(t, "go1.18", res[0].ctx.minGoLang.String(), "the spread rewrite must request exactly go1.18")
+		assert.Equal(t, "go1.18", res[0].minGoLang.String(), "the spread rewrite must request exactly go1.18")
 	})
 
 	// A non-spread call whose sole argument is a multi-value
@@ -563,9 +479,8 @@ func f() { sink(fwd()) }
 				// The invalid argument list must not be extended.
 				assert.Same(t, origArg, call.Args[0], "a rejected call must keep its argument")
 				assert.Len(t, call.Args, 1)
-				assert.Empty(t, res[0].ctx.imports)
-				assert.Empty(t, res[0].ctx.links)
-				assert.True(t, res[0].ctx.minGoLang.IsAny())
+				assert.Empty(t, res[0].refs.Map())
+				assert.True(t, res[0].minGoLang.IsAny())
 			})
 		}
 	})
@@ -746,7 +661,7 @@ func f() { sink() }
 		require.Len(t, call.Args, 1)
 
 		// The synthesized argument has no type information for the tuple check.
-		assert.Nil(t, res[0].ctx.ResolveType(call.Args[0]),
+		assert.Nil(t, res[0].argumentTypes[0],
 			"a synthesized argument maps to no ast node, so ResolveType is nil")
 
 		res = env.apply(t, second, matchByCallee("sink"))

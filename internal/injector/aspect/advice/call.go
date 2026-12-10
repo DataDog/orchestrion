@@ -88,6 +88,11 @@ func (a *appendArgs) Apply(ctx context.AdviceContext) (bool, error) {
 	//     callee receives. A plain variable read in a template is unordered
 	//     against a side-effecting call in xs, exactly as it is in the non-spread
 	//     path;
+	//   - on Go 1.26.11 and 1.27.4 (linux/arm64), five pointer options plus one
+	//     injected value use two allocations (96 bytes), versus one (48 bytes)
+	//     for the old append closure (BenchmarkAppendArgs). This cost preserves
+	//     name hygiene, and Clone must stay before template evaluation to keep
+	//     injected calls from changing the copied values;
 	//   - xs is evaluated exactly once;
 	//   - the generated code declares no identifier and calls no predeclared
 	//     function, so it can neither capture a name the templates use nor be

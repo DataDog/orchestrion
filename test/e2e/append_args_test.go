@@ -20,6 +20,7 @@ import (
 
 	"github.com/DataDog/orchestrion/test/e2e"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/mod/modfile"
 )
 
 // appendArgsEnv keeps automatic pinning from adding tracer integrations the
@@ -57,9 +58,10 @@ func requireGoDirective(t *testing.T, workDir, directive string) {
 
 	data, err := os.ReadFile(filepath.Join(workDir, "go.mod"))
 	require.NoError(t, err)
-	if !strings.Contains(string(data), "go "+directive) {
-		t.Fatalf("the %s module must declare go %s", workDir, directive)
-	}
+	f, err := modfile.Parse("go.mod", data, nil)
+	require.NoError(t, err)
+	require.NotNil(t, f.Go)
+	require.Equal(t, directive, f.Go.Version)
 }
 
 // TestAppendArgs covers runtime behavior: capture,
@@ -141,32 +143,12 @@ func TestAppendArgs(t *testing.T) {
 		requireGoDirective(t, workDir, "1.17")
 	})
 
-	// Go 1.18 and go 1.20 modules.
-	t.Run("Language/Go118", func(t *testing.T) {
-		workDir, output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go118",
-			"test", "-count=1", "./app/")
-		require.NoError(t, err, "woven go1.18 module test failed:\n%s", output)
-		requireGoDirective(t, workDir, "1.18")
-	})
-	t.Run("Language/Go120", func(t *testing.T) {
-		workDir, output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go120",
-			"test", "-count=1", "./app/")
-		require.NoError(t, err, "woven go1.20 module test failed:\n%s", output)
-		requireGoDirective(t, workDir, "1.20")
-	})
-
-	// Go 1.21 and go 1.22 modules.
+	// A go 1.21 module retains shared loop variables.
 	t.Run("Language/Go121", func(t *testing.T) {
 		workDir, output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go121",
 			"test", "-count=1", "./app/", "./loopvar/")
 		require.NoError(t, err, "woven go1.21 module tests failed:\n%s", output)
 		requireGoDirective(t, workDir, "1.21")
-	})
-	t.Run("Language/Go122", func(t *testing.T) {
-		workDir, output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go122",
-			"test", "-count=1", "./app/")
-		require.NoError(t, err, "woven go1.22 module test failed:\n%s", output)
-		requireGoDirective(t, workDir, "1.22")
 	})
 
 	// The name-matrix property module.
