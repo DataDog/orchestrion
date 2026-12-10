@@ -6,22 +6,15 @@ func G[A, B any](a A, b B) B {
 //line input.go:4
   var z B
 //line input.go:4
-  return z
+  return z /*line input.go:3*/
 }
 func H[A, B, C, D any](a A, b B, c C, d D) D {
 //line input.go:5
   var z D
 //line input.go:5
-  return z
+  return z /*line input.go:4*/
 }
 
 func Use() (string, float64) {
-  return Mark(//line <generated>:1
-
-//line input.go:8
-      G[int](1, "x")),
-//line <generated>:1
-    Mark(
-//line input.go:8
-      H[int, string](1, "x", true, 2.0))
+  return /*line <generated>:1*/ Mark( /*line input.go:8*/ G[int](1, "x")) /*line <generated>:1*/, Mark( /*line input.go:8*/ H[int, string](1, "x", true, 2.0))
 }

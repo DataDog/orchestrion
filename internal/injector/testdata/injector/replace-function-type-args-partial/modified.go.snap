@@ -3,7 +3,6 @@ package test
 
 import "slices"
 
-//line input.go:5
 func Use(xs []int) []int {
   return slices.Clip[[]int](xs)
 }

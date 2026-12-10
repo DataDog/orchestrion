@@ -10,10 +10,6 @@ func Ctl[T any](v T) T  { return v }
 func Use(
   f func(int) int,
 ) (Wrap[int], Callback[int], int) {
-  _ =
-//line <generated>:1
-    Mark(
-//line input.go:12
-      Ctl[int](0))
+  _ = /*line <generated>:1*/ Mark( /*line input.go:12*/ Ctl[int](0))
   return Wrap[int]([]int{}), Callback[int](f), 0
 }

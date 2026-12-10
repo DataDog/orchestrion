@@ -488,8 +488,10 @@ func assertRemovedOriginals(t *testing.T, name string, inv *lineInvariant, dec *
 			// Inside an already removed subtree; the root is accountable for it.
 			continue
 		}
-		// Import management legitimately drops and renames import specs during canonicalization.
-		if _, isImportSpec := org.(*ast.ImportSpec); isImportSpec {
+		// Import management drops unused import specs and their empty declarations.
+		_, isImportSpec := org.(*ast.ImportSpec)
+		decl, isGenDecl := org.(*ast.GenDecl)
+		if isImportSpec || (isGenDecl && decl.Tok == token.IMPORT) {
 			roots = append(roots, fmt.Sprintf("%T@%d", org, fset.PositionFor(org.Pos(), true).Line))
 			continue
 		}
