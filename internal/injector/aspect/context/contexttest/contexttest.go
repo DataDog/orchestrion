@@ -65,6 +65,12 @@ type Fixture struct {
 // references to packages that are not available as real dependencies.
 func New(t testing.TB, importPath string, src string, extraSources map[string]string) *Fixture {
 	t.Helper()
+	return NewWithGoVersion(t, "go1.26", importPath, src, extraSources)
+}
+
+// NewWithGoVersion builds a fixture with the specified Go language version.
+func NewWithGoVersion(t testing.TB, goVersion string, importPath string, src string, extraSources map[string]string) *Fixture {
+	t.Helper()
 
 	fset := token.NewFileSet()
 	imp := &testImporter{
@@ -72,11 +78,12 @@ func New(t testing.TB, importPath string, src string, extraSources map[string]st
 		packages: make(map[string]*types.Package, len(extraSources)),
 	}
 
+	config := types.Config{Importer: imp, GoVersion: goVersion}
 	for path, source := range extraSources {
-		imp.packages[path] = typeCheck(t, fset, imp, path, source).Package
+		imp.packages[path] = typeCheck(t, fset, config, path, source).Package
 	}
 
-	pkg := typeCheck(t, fset, imp, importPath, src)
+	pkg := typeCheck(t, fset, config, importPath, src)
 
 	dec := decorator.NewDecoratorWithImports(fset, importPath, gotypes.New(pkg.Uses))
 	dstFile, err := dec.DecorateFile(pkg.AstFile)
@@ -271,10 +278,10 @@ type typeCheckResult struct {
 	AstFile *ast.File
 }
 
-func typeCheck(t testing.TB, fset *token.FileSet, imp types.Importer, importPath string, src string) typeCheckResult {
+func typeCheck(t testing.TB, fset *token.FileSet, config types.Config, importPath string, src string) typeCheckResult {
 	t.Helper()
 
-	result, err := tryTypeCheck(fset, imp, importPath, src)
+	result, err := tryTypeCheck(fset, config, importPath, src)
 	if err != nil {
 		t.Fatalf("failed to type-check %q: %v", importPath, err)
 	}
@@ -288,7 +295,7 @@ func TypeCheckError(t testing.TB, importPath string, src string) error {
 
 	fset := token.NewFileSet()
 	imp := &testImporter{fallback: importer.ForCompiler(fset, runtime.Compiler, nil), packages: nil}
-	_, err := tryTypeCheck(fset, imp, importPath, src)
+	_, err := tryTypeCheck(fset, types.Config{Importer: imp, GoVersion: "go1.26"}, importPath, src)
 	if err == nil {
 		t.Fatalf("expected %q to be rejected by the type checker", importPath)
 	}
@@ -307,14 +314,14 @@ func CheckSource(t testing.TB, importPath string, src string, extraSources map[s
 		packages: make(map[string]*types.Package, len(extraSources)),
 	}
 	for path, source := range extraSources {
-		imp.packages[path] = typeCheck(t, fset, imp, path, source).Package
+		imp.packages[path] = typeCheck(t, fset, types.Config{Importer: imp, GoVersion: "go1.26"}, path, source).Package
 	}
 
-	_, err := tryTypeCheck(fset, imp, importPath, src)
+	_, err := tryTypeCheck(fset, types.Config{Importer: imp, GoVersion: "go1.26"}, importPath, src)
 	return err
 }
 
-func tryTypeCheck(fset *token.FileSet, imp types.Importer, importPath string, src string) (typeCheckResult, error) {
+func tryTypeCheck(fset *token.FileSet, config types.Config, importPath string, src string) (typeCheckResult, error) {
 	astFile, err := parser.ParseFile(fset, importPath+".go", src, parser.ParseComments)
 	if err != nil {
 		return typeCheckResult{}, err
@@ -326,11 +333,7 @@ func tryTypeCheck(fset *token.FileSet, imp types.Importer, importPath string, sr
 		Scopes: make(map[ast.Node]*types.Scope),
 	}
 	pkg := types.NewPackage(importPath, astFile.Name.Name)
-	// The repository module declares go 1.26. Pinning the language version here
-	// matters for invalid-input tests: the Go 1.27 toolchain accepts experimental
-	// generic methods at its own language version, and the injector passes the
-	// compiled module's version to the type checker.
-	checker := types.NewChecker(&types.Config{Importer: imp, GoVersion: "go1.26"}, fset, pkg, info)
+	checker := types.NewChecker(&config, fset, pkg, info)
 	if err := checker.Files([]*ast.File{astFile}); err != nil {
 		return typeCheckResult{}, err
 	}

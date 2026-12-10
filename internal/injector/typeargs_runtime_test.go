@@ -96,7 +96,6 @@ func injectAndRun(t *testing.T, src string, aspects []*aspect.Aspect) string {
 	return stdout.String()
 }
 
-// importsOf returns the import paths declared by a source string.
 func importsOf(t *testing.T, src string) []string {
 	t.Helper()
 

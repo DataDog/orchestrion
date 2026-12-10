@@ -369,13 +369,28 @@ func (c *context) ResolveType(expr dst.Expr) types.Type {
 	return nil
 }
 
-// IsGenericFunction reports whether expr resolves, through ctx's type
-// information, to a generic function: a *types.Signature that declares its own
-// type parameters. The function-call join point and the replace-function
-// advice both use this guard, so they agree on what counts as an explicit
-// instantiation. Named function types are rejected on purpose, so generic type
-// conversions never pass this check.
+// IsGenericFunction reports whether expr refers to a declared generic function.
+// Use the declaration because instantiated method signatures can omit receivers.
 func IsGenericFunction(ctx AspectContext, expr dst.Expr) bool {
-	signature, ok := ctx.ResolveType(expr).(*types.Signature)
+	c, ok := ctx.(*context)
+	if !ok {
+		return false
+	}
+
+	var ident *ast.Ident
+	switch node := c.nodeMap[expr].(type) {
+	case *ast.Ident:
+		ident = node
+	case *ast.SelectorExpr:
+		ident = node.Sel
+	default:
+		return false
+	}
+
+	fn, ok := c.typeInfo.Uses[ident].(*types.Func)
+	if !ok {
+		return false
+	}
+	signature, ok := fn.Type().(*types.Signature)
 	return ok && signature.Recv() == nil && signature.TypeParams().Len() > 0
 }

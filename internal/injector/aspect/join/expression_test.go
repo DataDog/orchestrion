@@ -8,6 +8,8 @@ package join
 import (
 	"go/ast"
 	"go/types"
+	"go/version"
+	"runtime"
 	"testing"
 
 	"github.com/DataDog/orchestrion/internal/injector/aspect/context"
@@ -66,7 +68,9 @@ func matchResults(t *testing.T, fx *contexttest.Fixture, point Point) map[string
 		if !ok {
 			return nil
 		}
-		results[contexttest.RenderExpr(call.Fun)] = point.Matches(ctx)
+		callee := contexttest.RenderExpr(call.Fun)
+		require.NotContains(t, results, callee, "duplicate callee in fixture")
+		results[callee] = point.Matches(ctx)
 		return nil
 	})
 	require.NoError(t, err)
@@ -750,10 +754,9 @@ func Use() int {
 		require.True(t, ok, "the operand must map to an *ast.Ident")
 
 		// No valid Go produces an indexed call of a non-generic function, so this
-		// case can only be exercised by substituting the resolved type of the
-		// operand with a real, non-generic *types.Signature.
+		// case substitutes the declaration with a non-generic function.
 		nonGeneric := types.NewSignatureType(nil, nil, nil, types.NewTuple(), types.NewTuple(), false)
-		fx.Info.Types[astIdent] = types.TypeAndValue{Type: nonGeneric}
+		fx.Info.Uses[astIdent] = types.NewFunc(astIdent.Pos(), nil, "F", nonGeneric)
 
 		assertMatches(t, fx, FunctionCall("", "F"), "F", map[string]bool{"F[int]": false})
 	})
@@ -775,7 +778,7 @@ func Use() int {
 		// would be treated as generic calls.
 		underlying := types.NewSignatureType(nil, nil, nil, types.NewTuple(), types.NewTuple(), false)
 		named := types.NewNamed(types.NewTypeName(0, types.NewPackage(testImportPath, "test"), "Callback", nil), underlying, nil)
-		fx.Info.Types[astIdent] = types.TypeAndValue{Type: named}
+		fx.Info.Uses[astIdent] = named.Obj()
 
 		assertMatches(t, fx, FunctionCall("", "F"), "F", map[string]bool{"F[int]": false})
 	})
@@ -937,6 +940,35 @@ func TestFunctionCallTypeArgsPrefilters(t *testing.T) {
 
 			assert.Equal(t, tc.pkgExpected, point.PackageMayMatch(tc.pkgCtx), "unexpected package prefilter result")
 			assert.Equal(t, tc.fileExpected, point.FileMayMatch(tc.fileCtx), "unexpected file prefilter result")
+		})
+	}
+}
+
+func TestFunctionCallRejectsGenericMethodsGo127(t *testing.T) {
+	if version.Compare(runtime.Version(), "go1.27") < 0 {
+		t.Skip("generic methods require Go 1.27")
+	}
+	const decls = `
+type Box struct{}
+func (Box) Get[T any](v T) T { return v }
+`
+	fx := contexttest.NewWithGoVersion(t, "go1.27", testImportPath, `package test
+import "example.com/ext"
+`+decls+`
+func Use(b Box, e ext.Box) {
+ _ = b.Get[int](2)
+ _ = ext.Default.Get[int](2)
+ _ = Box.Get[int](b, 2)
+ _ = ext.Box.Get[int](e, 2)
+}
+`, map[string]string{"example.com/ext": "package ext\n" + decls + "\nvar Default Box"})
+	for _, path := range []string{"", testImportPath, "example.com/ext"} {
+		t.Run(path, func(t *testing.T) {
+			results := matchResults(t, fx, FunctionCall(path, "Get"))
+			require.Len(t, results, 4)
+			for callee, matched := range results {
+				assert.False(t, matched, "generic method %s must not match function-call", callee)
+			}
 		})
 	}
 }
