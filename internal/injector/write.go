@@ -9,7 +9,9 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	goast "go/ast"
 	"go/format"
+	"go/token"
 	"os"
 	"path/filepath"
 
@@ -18,6 +20,10 @@ import (
 	"github.com/dave/dst/decorator"
 	"github.com/rs/zerolog"
 )
+
+type restoreCaptureFunc func(filename string, file *dst.File, decoratorNodes map[dst.Node]goast.Node, restorerNodes map[dst.Node]goast.Node, restored *goast.File, fset *token.FileSet)
+
+type restoreCaptureContextKey struct{}
 
 // writeModifiedFile writes the modified file to disk after having restored it to Go source code,
 // and returns the path to the modified file.
@@ -37,6 +43,11 @@ func (i *Injector) writeModifiedFile(ctx context.Context, decorator *decorator.D
 	astFile, err := restorer.RestoreFile(file)
 	if err != nil {
 		return filename, fmt.Errorf("restoring %q: %w", filename, err)
+	}
+
+	// Tests can capture the restored tree before formatting.
+	if hook, ok := ctx.Value(restoreCaptureContextKey{}).(restoreCaptureFunc); ok {
+		hook(filename, file, decorator.Ast.Nodes, restorer.Ast.Nodes, astFile, decorator.Fset)
 	}
 
 	var buf bytes.Buffer
