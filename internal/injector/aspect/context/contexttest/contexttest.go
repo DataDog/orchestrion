@@ -39,7 +39,6 @@ import (
 	"github.com/dave/dst/decorator/resolver/gotypes"
 	"github.com/dave/dst/decorator/resolver/simple"
 	"github.com/dave/dst/dstutil"
-	"github.com/stretchr/testify/require"
 )
 
 // Fixture is a type-checked, decorated source file, along with everything
@@ -64,7 +63,7 @@ type Fixture struct {
 // package. Those packages are fully type-checked from source (no mocks), and
 // become importable from the main source. This lets tests exercise qualified
 // references to packages that are not available as real dependencies.
-func New(t *testing.T, importPath string, src string, extraSources map[string]string) *Fixture {
+func New(t testing.TB, importPath string, src string, extraSources map[string]string) *Fixture {
 	t.Helper()
 
 	fset := token.NewFileSet()
@@ -81,7 +80,9 @@ func New(t *testing.T, importPath string, src string, extraSources map[string]st
 
 	dec := decorator.NewDecoratorWithImports(fset, importPath, gotypes.New(pkg.Uses))
 	dstFile, err := dec.DecorateFile(pkg.AstFile)
-	require.NoError(t, err, "failed to decorate the source file")
+	if err != nil {
+		t.Fatalf("failed to decorate the source file: %v", err)
+	}
 
 	refMap := typed.NewReferenceMap(dec.Ast.Nodes, pkg.Scopes)
 
@@ -167,7 +168,7 @@ func (f *Fixture) callExpressions() []*dst.CallExpr {
 
 // FindCall returns the single call expression whose callee renders as callee.
 // It fails the test if no such call, or more than one, exists.
-func (f *Fixture) FindCall(t *testing.T, callee string) *dst.CallExpr {
+func (f *Fixture) FindCall(t testing.TB, callee string) *dst.CallExpr {
 	t.Helper()
 
 	var found []*dst.CallExpr
@@ -176,20 +177,24 @@ func (f *Fixture) FindCall(t *testing.T, callee string) *dst.CallExpr {
 			found = append(found, call)
 		}
 	}
-	require.Len(t, found, 1, "expected exactly one call to %q", callee)
+	if len(found) != 1 {
+		t.Fatalf("expected exactly one call to %q, got %d", callee, len(found))
+	}
 	return found[0]
 }
 
 // Source renders the (possibly modified) decorated file back to Go source,
 // restoring qualified identifiers through the file's own import declarations,
 // as the injector does when it writes a modified file.
-func (f *Fixture) Source(t *testing.T) string {
+func (f *Fixture) Source(t testing.TB) string {
 	t.Helper()
 
 	names := make(map[string]string, len(f.astFile.Imports))
 	for _, imp := range f.astFile.Imports {
 		path, err := strconv.Unquote(imp.Path.Value)
-		require.NoError(t, err, "failed to unquote import path %q", imp.Path.Value)
+		if err != nil {
+			t.Fatalf("failed to unquote import path %q: %v", imp.Path.Value, err)
+		}
 		name := ""
 		if imp.Name != nil {
 			name = imp.Name.Name
@@ -202,10 +207,14 @@ func (f *Fixture) Source(t *testing.T) string {
 
 	restorer := decorator.NewRestorerWithImports(f.ImportPath, simple.New(names))
 	astFile, err := restorer.RestoreFile(f.File)
-	require.NoError(t, err, "failed to restore the decorated file")
+	if err != nil {
+		t.Fatalf("failed to restore the decorated file: %v", err)
+	}
 
 	var buf bytes.Buffer
-	require.NoError(t, format.Node(&buf, restorer.Fset, astFile), "failed to format the restored file")
+	if err := format.Node(&buf, restorer.Fset, astFile); err != nil {
+		t.Fatalf("failed to format the restored file: %v", err)
+	}
 	return buf.String()
 }
 
@@ -262,30 +271,34 @@ type typeCheckResult struct {
 	AstFile *ast.File
 }
 
-func typeCheck(t *testing.T, fset *token.FileSet, imp types.Importer, importPath string, src string) typeCheckResult {
+func typeCheck(t testing.TB, fset *token.FileSet, imp types.Importer, importPath string, src string) typeCheckResult {
 	t.Helper()
 
 	result, err := tryTypeCheck(fset, imp, importPath, src)
-	require.NoError(t, err, "failed to type-check %q", importPath)
+	if err != nil {
+		t.Fatalf("failed to type-check %q: %v", importPath, err)
+	}
 	return result
 }
 
 // TypeCheckError type-checks src and returns the error for invalid source. It
 // fails the test if the source is valid.
-func TypeCheckError(t *testing.T, importPath string, src string) error {
+func TypeCheckError(t testing.TB, importPath string, src string) error {
 	t.Helper()
 
 	fset := token.NewFileSet()
 	imp := &testImporter{fallback: importer.ForCompiler(fset, runtime.Compiler, nil), packages: nil}
 	_, err := tryTypeCheck(fset, imp, importPath, src)
-	require.Error(t, err, "expected %q to be rejected by the type checker", importPath)
+	if err == nil {
+		t.Fatalf("expected %q to be rejected by the type checker", importPath)
+	}
 	return err
 }
 
 // CheckSource type-checks a rendered source string, resolving the synthetic
 // external packages registered by tests. It returns the type-check error, or
 // nil for valid source.
-func CheckSource(t *testing.T, importPath string, src string, extraSources map[string]string) error {
+func CheckSource(t testing.TB, importPath string, src string, extraSources map[string]string) error {
 	t.Helper()
 
 	fset := token.NewFileSet()
