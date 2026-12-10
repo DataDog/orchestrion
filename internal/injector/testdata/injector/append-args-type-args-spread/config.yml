@@ -12,6 +12,11 @@ aspects:
           values:
             - template: '"z"'
 
+syntheticReferences:
+  slices: true
+
+required-lang: go1.18
+
 code: |-
   package test
 

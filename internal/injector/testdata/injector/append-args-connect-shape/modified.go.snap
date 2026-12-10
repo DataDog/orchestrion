@@ -1,6 +1,10 @@
 //line input.go:1:1
 package test
 
+//line <generated>:1
+import __orchestrion_slices "slices"
+
+//line input.go:3
 type Req struct{}
 type Res struct{}
 
@@ -15,7 +19,9 @@ func NewClient[ReqT, ResT any](
 func Use(opts ...string) string {
   return NewClient[Req, Res](1, "u",
 //line <generated>:1
-    func(opts ...string) []string { return append(append([]string{}, opts...), "traced") }(
+    __orchestrion_slices.Concat[[]string](__orchestrion_slices.Clone[[]string](
 //line input.go:13
-      opts...)...)
+      opts),
+//line <generated>:1
+      []string{"traced"})...)
 }
