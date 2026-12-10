@@ -60,7 +60,7 @@ type Options struct {
 // added wherever the effective position drifted, and the loop repeats until the printed layout is
 // stable. If the layout does not stabilize, every original node is anchored instead.
 //
-// The file always starts with a `//line <file>:1:1` base directive, so code before the first anchor
+// The measured output starts with a `//line <file>:1:1` base directive, so code before the first anchor
 // is attributed to the source file rather than to the path the modified file is written to.
 //
 // Line information never fails a build. On a verification failure no partial output is returned:
@@ -196,6 +196,9 @@ type annotator struct {
 	newRestorer func(string) *decorator.FileRestorer
 	postProcess func([]byte) []byte
 	anchors     map[anchorKey]bool
+
+	originalNodeDecs map[*dst.NodeDecs]dst.NodeDecs
+	originalSlots    map[*dst.Decorations]dst.Decorations
 
 	// genFilename is the file name the compiler resolves a relative `<generated>` directive to.
 	genFilename string
@@ -526,11 +529,13 @@ func (a *annotator) anchor(needs []anchorNeed, dense bool) int {
 
 		switch need.token {
 		case anchorPos:
+			a.saveNodeDecs(need.dst)
 			appendLineDirective(need.dst, a.directiveLine(need.expected))
 			perLine[need.printedLine] = need.expected
 			stateLine, stateEff = printed+1, need.expected
 			lineShifts++
 		case anchorGenerated:
+			a.saveNodeDecs(need.dst)
 			appendLineDirective(need.dst, "//line "+generatedFilename+":1")
 			perLine[need.printedLine] = need.expected
 			stateLine, stateEff = printed+1, need.expected
@@ -547,6 +552,32 @@ func (a *annotator) anchor(needs []anchorNeed, dense bool) int {
 		placed++
 	}
 	return placed
+}
+
+// saveNodeDecs preserves decorations before the first measured-pass mutation. The fallback
+// adds its own base directive and must not see any anchors from a failed verification.
+func (a *annotator) saveNodeDecs(node dst.Node) {
+	decs := node.Decorations()
+	if _, saved := a.originalNodeDecs[decs]; saved {
+		return
+	}
+	if a.originalNodeDecs == nil {
+		a.originalNodeDecs = make(map[*dst.NodeDecs]dst.NodeDecs)
+	}
+	original := *decs
+	original.Start = slices.Clone(decs.Start)
+	original.End = slices.Clone(decs.End)
+	a.originalNodeDecs[decs] = original
+}
+
+func (a *annotator) saveSlot(slot *dst.Decorations) {
+	if _, saved := a.originalSlots[slot]; saved {
+		return
+	}
+	if a.originalSlots == nil {
+		a.originalSlots = make(map[*dst.Decorations]dst.Decorations)
+	}
+	a.originalSlots[slot] = slices.Clone(*slot)
 }
 
 // appendLineDirective appends a `//line` directive to a node's start decorations. `//line`
@@ -571,6 +602,7 @@ func (a *annotator) seedBaseDirective() {
 	if a.anchors[anchorKey{node: a.file, token: anchorPos, value: 1}] {
 		return
 	}
+	a.saveNodeDecs(a.file)
 	a.file.Decorations().Start.Prepend("//line " + a.filename + ":1:1")
 	a.anchors[anchorKey{node: a.file, token: anchorPos, value: 1}] = true
 }
@@ -583,16 +615,19 @@ func (a *annotator) placeInlineAnchor(need anchorNeed, pos token.Position) {
 		if call, ok := need.dst.(*dst.CallExpr); ok && call.Fun != nil {
 			// The dedicated Fun decoration slot renders between the function expression and
 			// the parenthesis, which is exactly where the directive must be.
+			a.saveSlot(&call.Decs.Fun)
 			call.Decs.Fun.Append(inlineDirective(a.directiveName(pos.Filename), pos.Line))
 		}
 	case anchorTokPos:
 		if assign, ok := need.dst.(*dst.AssignStmt); ok && len(assign.Lhs) > 0 {
+			a.saveNodeDecs(assign.Lhs[len(assign.Lhs)-1])
 			assign.Lhs[len(assign.Lhs)-1].Decorations().End.Append(
 				inlineDirective(a.directiveName(pos.Filename), pos.Line))
 		}
 	case anchorRbrace:
 		if body := bodyOf(need.dst); body != nil {
 			if len(body.List) > 0 {
+				a.saveNodeDecs(body.List[len(body.List)-1])
 				body.List[len(body.List)-1].Decorations().End.Append(
 					inlineDirective(a.directiveName(pos.Filename), pos.Line))
 			} else {
@@ -600,6 +635,7 @@ func (a *annotator) placeInlineAnchor(need anchorNeed, pos token.Position) {
 				// decoration slot renders between the opening brace and the closing one. The
 				// directive is prepended so that it lands on the opening brace's line, before
 				// any body comment, matching the value computed for that line.
+				a.saveSlot(&body.Decs.Lbrace)
 				body.Decs.Lbrace.Prepend(inlineDirective(a.directiveName(pos.Filename), pos.Line))
 			}
 		}
@@ -646,6 +682,12 @@ func (a *annotator) directiveName(want string) string {
 // never fails a build: only a tree that cannot be restored or formatted at all produces an
 // error, and the previous writer failed on that too.
 func (a *annotator) degradedOutput(cause error, log *zerolog.Logger) ([]byte, error) {
+	for decs, original := range a.originalNodeDecs {
+		*decs = original
+	}
+	for slot, original := range a.originalSlots {
+		*slot = original
+	}
 	out, err := a.fallbackRender()
 	if err != nil {
 		return nil, err
