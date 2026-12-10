@@ -322,6 +322,17 @@ func (a *annotator) inspect(r rendered, all bool) ([]anchorNeed, error) {
 			continue
 		}
 
+		switch node := pair.printed.(type) {
+		case *ast.Field:
+			if !isStructField(node, parents) {
+				continue
+			}
+		case *ast.FieldList:
+			if _, ok := parents[node].(*ast.StructType); !ok {
+				continue
+			}
+		}
+
 		org := a.dec.Ast.Nodes[dstNode]
 		if org == nil {
 			// An expansion component of a collapsed selector: its identity is the selector.
@@ -348,7 +359,7 @@ func (a *annotator) inspect(r rendered, all bool) ([]anchorNeed, error) {
 					printedLine: outFset.PositionFor(pair.printed.Pos(), false).Line,
 					printedPos:  pair.printed.Pos(),
 					drifted:     want.Filename != got.Filename || want.Line != got.Line,
-					inline:      inlinePosition(pair.printed, parents),
+					inline:      inSignature(pair.printed, parents) || inlinePosition(pair.printed, parents),
 				})
 			}
 		}
@@ -651,7 +662,6 @@ func (a *annotator) seedBaseDirective() {
 // line its carrier node ends on and applies to the next token.
 func (a *annotator) placeInlineAnchor(need anchorNeed, pos token.Position) {
 	var slot *dst.Decorations
-	prepend := false
 	switch need.token {
 	case anchorLparen:
 		if call, ok := need.dst.(*dst.CallExpr); ok && call.Fun != nil {
@@ -667,31 +677,51 @@ func (a *annotator) placeInlineAnchor(need anchorNeed, pos token.Position) {
 				slot = &body.List[len(body.List)-1].Decorations().End
 			} else {
 				slot = &body.Decs.Lbrace
-				prepend = true
 			}
 		}
 	}
 	if slot != nil {
-		a.replaceInlineAnchor(slot, pos, prepend)
+		a.replaceInlineAnchor(slot, pos)
 	}
 }
 
-func (a *annotator) replaceInlineAnchor(slot *dst.Decorations, pos token.Position, prepend bool) {
+func (a *annotator) replaceInlineAnchor(slot *dst.Decorations, pos token.Position) {
 	a.saveSlot(slot)
-	// Keep input directives. Only replace directives placed by this annotator.
 	*slot = slices.Clone(a.originalSlots[slot])
-	index := len(*slot)
-	if prepend {
-		index = 0
-	} else {
-		for i, decoration := range *slot {
-			if strings.HasPrefix(decoration, "//") || decoration == "\n" {
-				index = i
-				break
-			}
+	for i, decoration := range *slot {
+		(*slot)[i] = a.resolveInputDirective(decoration)
+	}
+	// Keep the anchor on the carrier's line, before trailing multi-line comments.
+	*slot = slices.Insert(*slot, 0, inlineDirective(a.directiveName(pos.Filename), pos.Line))
+}
+
+// resolveInputDirective keeps a trailing input directive from resolving against the build directory.
+func (a *annotator) resolveInputDirective(decoration string) string {
+	if !strings.HasPrefix(decoration, "//line ") && !strings.HasPrefix(decoration, "/*line ") {
+		return decoration
+	}
+	text, block := strings.CutSuffix(decoration[7:], "*/")
+	index := strings.LastIndexByte(text, ':')
+	if index < 0 {
+		return decoration
+	}
+	if _, err := strconv.Atoi(text[index+1:]); err != nil {
+		return decoration
+	}
+	if previous := strings.LastIndexByte(text[:index], ':'); previous >= 0 {
+		if _, err := strconv.Atoi(text[previous+1 : index]); err == nil {
+			index = previous
 		}
 	}
-	*slot = slices.Insert(*slot, index, inlineDirective(a.directiveName(pos.Filename), pos.Line))
+	name := text[:index]
+	if name == "" || filepath.IsAbs(name) {
+		return decoration
+	}
+	resolved := decoration[:7] + a.directiveName(directiveFilename(a.filename, name)) + text[index:]
+	if block {
+		resolved += "*/"
+	}
+	return resolved
 }
 
 func inlinePosition(node ast.Node, parents map[ast.Node]ast.Node) bool {

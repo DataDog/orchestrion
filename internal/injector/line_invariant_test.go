@@ -252,6 +252,18 @@ func gateOriginalPosition(t *testing.T, inv *lineInvariant, org ast.Node, restor
 	t.Helper()
 	genFile, outFset := inv.genFile, inv.outFset
 
+	switch node := printed.(type) {
+	case *ast.Field:
+		list, _ := inv.outParents[node].(*ast.FieldList)
+		if _, ok := inv.outParents[list].(*ast.StructType); !ok {
+			return
+		}
+	case *ast.FieldList:
+		if _, ok := inv.outParents[node].(*ast.StructType); !ok {
+			return
+		}
+	}
+
 	if block, ok := printed.(*ast.BlockStmt); ok && isBodyBlock(block, inv.outParents) {
 		// The opening brace of a function body cannot be re-anchored: a directive line before it
 		// would insert a semicolon after the parameter list and break the code. The compiler

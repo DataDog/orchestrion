@@ -10,7 +10,11 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/dave/dst"
@@ -485,4 +489,111 @@ func TestAnchorInlineDeltaUsesTokenLine(t *testing.T) {
 	}, false))
 	assert.Equal(t, dst.Decorations{"/*line input.go:7*/"}, call.Decs.Fun)
 	assert.Empty(t, next.Decs.Start)
+}
+
+func TestFormatFileTrailingBlockCommentDeferredCaller(t *testing.T) {
+	for _, closing := range []string{"comment */ }", "comment */\n}"} {
+		t.Run(closing, func(t *testing.T) {
+			source := "package main\nimport (\"fmt\"; \"runtime\")\nfunc f() {\n" +
+				"defer func() { _, _, line, _ := runtime.Caller(1); fmt.Println(line) }() /* trailing\n middle\n" + closing + "\nfunc main() { f() }\n"
+			fset := token.NewFileSet()
+			parsed, err := parser.ParseFile(fset, "input.go", source, parser.ParseComments)
+			require.NoError(t, err)
+			want := fset.Position(parsed.Decls[1].(*ast.FuncDecl).Body.Rbrace).Line
+			dec := decorator.NewDecorator(fset)
+			file, err := dec.DecorateFile(parsed)
+			require.NoError(t, err)
+			fn := file.Decls[1].(*dst.FuncDecl)
+			fn.Body.List = append([]dst.Stmt{&dst.ExprStmt{X: &dst.CallExpr{Fun: dst.NewIdent("println")}}}, fn.Body.List...)
+			a := newTestAnnotator(t, dec, file)
+			renders := 0
+			out, err := FormatFile(Options{
+				Decorator: dec, File: file, NewRestorer: a.newRestorer, WrittenAs: a.writtenAs,
+				PostProcess: func(src []byte) []byte { renders++; return postProcessTest(src) },
+			})
+			require.NoError(t, err)
+			assert.LessOrEqual(t, renders, maxPasses, "trailing comments must not force dense fallback")
+			path := filepath.Join(t.TempDir(), "main.go")
+			require.NoError(t, os.WriteFile(path, out, 0o600))
+			output, err := exec.Command("go", "run", path).Output()
+			require.NoError(t, err, "%s", out)
+			assert.Equal(t, strconv.Itoa(want)+"\n", string(output), "%s", out)
+		})
+	}
+}
+
+func TestFormatFileRelativeDirectiveBeforeRbrace(t *testing.T) {
+	for i, body := range []string{"", "/* trailing */", "/* trailing\ncomment */", "println()", "println() /* trailing */", "println() /* trailing\ncomment */"} {
+		for _, directive := range []string{"//line other.go:99", "/*line other.go:99*/", "//line other.go:99:3", "/*line other.go:99:3*/"} {
+			t.Run(strconv.Itoa(i)+directive, func(t *testing.T) {
+				root := t.TempDir()
+				filename := filepath.Join(root, "src", "input.go")
+				writtenAs := filepath.Join(root, "build", "out.go")
+				fset := token.NewFileSet()
+				parsed, err := parser.ParseFile(fset, filename, "package p\nfunc f() {"+body+"\n"+directive+"\n}\n", parser.ParseComments)
+				require.NoError(t, err)
+				want := fset.Position(parsed.Decls[0].(*ast.FuncDecl).Body.Rbrace)
+				dec := decorator.NewDecorator(fset)
+				file, err := dec.DecorateFile(parsed)
+				require.NoError(t, err)
+				a := newTestAnnotator(t, dec, file)
+				renders := 0
+				out, err := FormatFile(Options{
+					Decorator: dec, File: file, NewRestorer: a.newRestorer, WrittenAs: writtenAs,
+					PostProcess: func(src []byte) []byte { renders++; return postProcessTest(src) },
+				})
+				require.NoError(t, err)
+				assert.LessOrEqual(t, renders, maxPasses, "relative input directives must not force dense fallback")
+				outFset := token.NewFileSet()
+				outFile, err := parser.ParseFile(outFset, writtenAs, out, parser.ParseComments)
+				require.NoError(t, err)
+				got := outFset.Position(outFile.Decls[0].(*ast.FuncDecl).Body.Rbrace)
+				assert.Equal(t, filepath.Join(root, "src", "other.go"), got.Filename, "%s", out)
+				assert.Equal(t, want.Line, got.Line, "%s", out)
+			})
+		}
+	}
+}
+
+func TestFormatFileShiftedSignatureConverges(t *testing.T) {
+	for _, result := range []string{"error", "(int, error)"} {
+		t.Run(result, func(t *testing.T) {
+			fset := token.NewFileSet()
+			parsed, err := parser.ParseFile(fset, "input.go", "package p\nfunc f(\n x int,\n) "+result+" { panic(x) }\n", parser.ParseComments)
+			require.NoError(t, err)
+			dec := decorator.NewDecorator(fset)
+			file, err := dec.DecorateFile(parsed)
+			require.NoError(t, err)
+			fn := file.Decls[0].(*dst.FuncDecl)
+			field := &dst.Field{Names: []*dst.Ident{dst.NewIdent("added")}, Type: dst.NewIdent("int")}
+			field.Decs.Before, field.Decs.After = dst.NewLine, dst.NewLine
+			fn.Type.Params.List = append(fn.Type.Params.List, field)
+			a := newTestAnnotator(t, dec, file)
+			renders := 0
+			out, err := FormatFile(Options{
+				Decorator: dec, File: file, NewRestorer: a.newRestorer, WrittenAs: a.writtenAs,
+				PostProcess: func(src []byte) []byte { renders++; return postProcessTest(src) },
+			})
+			require.NoError(t, err)
+			assert.LessOrEqual(t, renders, maxPasses, "shifted signatures must not force dense fallback")
+			outFset := token.NewFileSet()
+			outFile, err := parser.ParseFile(outFset, a.writtenAs, out, parser.ParseComments)
+			require.NoError(t, err)
+			originalResults := parsed.Decls[0].(*ast.FuncDecl).Type.Results.List
+			printedResults := outFile.Decls[0].(*ast.FuncDecl).Type.Results.List
+			for i, field := range originalResults {
+				want := fset.Position(field.Type.Pos())
+				got := outFset.Position(printedResults[i].Type.Pos())
+				assert.Equal(t, want.Filename, got.Filename)
+				assert.Equal(t, want.Line, got.Line)
+			}
+			for _, group := range outFile.Comments {
+				for _, comment := range group.List {
+					if strings.HasPrefix(comment.Text, "//line ") {
+						assert.Equal(t, 1, outFset.PositionFor(comment.Pos(), false).Column, "inert directive: %s", out)
+					}
+				}
+			}
+		})
+	}
 }
