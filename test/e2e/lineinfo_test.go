@@ -45,13 +45,13 @@ func TestLineInfo(t *testing.T) {
 
 	// Build the orchestrion binary fresh so the test always exercises the
 	// current working tree, never a stale bin/orchestrion.
-	orchestrionBin := filepath.Join(repoRoot, "bin", "orchestrion")
+	orchestrionBin := filepath.Join(t.TempDir(), "orchestrion")
 	if runtime.GOOS == "windows" {
 		orchestrionBin += ".exe"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	build := exec.CommandContext(ctx, "go", "build", "-o", orchestrionBin, ".")
+	build := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-o", orchestrionBin, ".")
 	build.Dir = repoRoot
 	out, err := build.CombinedOutput()
 	require.NoError(t, err, "Failed to build orchestrion:\n%s", out)

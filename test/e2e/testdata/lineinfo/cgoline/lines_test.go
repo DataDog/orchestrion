@@ -47,6 +47,7 @@ func marks(t *testing.T, files ...string) map[string]mark {
 }
 
 func TestLines(t *testing.T) {
+	lib.ResetWraps()
 	if Twice(2) != 4 {
 		t.Fatal("cgo call failed")
 	}
@@ -55,6 +56,9 @@ func TestLines(t *testing.T) {
 	CgoLines(got)
 	MultiLine(got)
 	got["oneliner-line"], got["oneliner-target"] = OneLiner()
+	if got := lib.Wraps(); got != 3 {
+		t.Errorf("want 3 woven wraps, got %d", got)
+	}
 	want["oneliner-line"], want["oneliner-target"] = want["oneliner"], want["oneliner"]
 	delete(want, "oneliner")
 

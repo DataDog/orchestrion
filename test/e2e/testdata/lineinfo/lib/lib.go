@@ -6,7 +6,10 @@
 // Package lib reports call-site positions as the runtime sees them.
 package lib
 
-import "runtime"
+import (
+	"runtime"
+	"sync/atomic"
+)
 
 // Pos is the file and line of a call site, as the runtime reports it.
 type Pos struct {
@@ -27,5 +30,14 @@ func Target() Pos {
 	return Pos{File: file, Line: line}
 }
 
+var wraps atomic.Int64
+
+func Wraps() int64 { return wraps.Load() }
+
+func ResetWraps() { wraps.Store(0) }
+
 // Wrap is what the aspect wraps around every lib.Target() call.
-func Wrap(v Pos) Pos { return v }
+func Wrap(v Pos) Pos {
+	wraps.Add(1)
+	return v
+}

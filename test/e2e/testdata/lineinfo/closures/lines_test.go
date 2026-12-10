@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"example.com/lineinfo/lib"
 )
 
 var markRe = regexp.MustCompile(`// mark:(\S+)`)
@@ -37,7 +39,11 @@ func TestLines(t *testing.T) {
 	}
 	f.Close()
 
+	lib.ResetWraps()
 	got := Bodies()
+	if got := lib.Wraps(); got != 1 {
+		t.Errorf("want 1 woven wrap, got %d", got)
+	}
 
 	names := make([]string, 0, len(got))
 	for name := range got {
