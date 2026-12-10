@@ -23,6 +23,8 @@ import (
 	"testing"
 
 	"github.com/DataDog/orchestrion/internal/injector/aspect"
+	"github.com/DataDog/orchestrion/internal/injector/aspect/advice"
+	"github.com/DataDog/orchestrion/internal/injector/aspect/join"
 	"github.com/DataDog/orchestrion/internal/injector/parse"
 	"github.com/dave/dst"
 	"github.com/dave/dst/decorator"
@@ -205,11 +207,23 @@ func declaredImportPaths(aspects []*aspect.Aspect) map[string]bool {
 	// special-cases it), and linkname-based advice always depends on it.
 	declared["unsafe"] = true
 	for _, a := range aspects {
-		for _, path := range a.AddedImports() {
-			declared[path] = true
+		// Aspect.AddedImports excludes imports implied by the join point.
+		for _, adv := range a.Advice {
+			for _, path := range adv.AddedImports() {
+				declared[path] = true
+			}
 		}
 	}
 	return declared
+}
+
+func TestDeclaredImportPaths(t *testing.T) {
+	aspects := []*aspect.Aspect{{
+		JoinPoint: join.FunctionCall("slices", "Clone"),
+		Advice:    []advice.Advice{advice.ReplaceFunction("slices", "Clip")},
+	}}
+
+	assert.Equal(t, map[string]bool{"unsafe": true, "slices": true}, declaredImportPaths(aspects))
 }
 
 func renderExpr(expr ast.Expr) (string, error) {
