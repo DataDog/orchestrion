@@ -138,6 +138,10 @@ func callName(expr dst.Expr) string {
 		return expr.Name
 	case *dst.SelectorExpr:
 		return fmt.Sprintf("%s.%s", callName(expr.X), expr.Sel.Name)
+	case *dst.IndexExpr:
+		return callName(expr.X)
+	case *dst.IndexListExpr:
+		return callName(expr.X)
 	default:
 		return "<call>"
 	}
