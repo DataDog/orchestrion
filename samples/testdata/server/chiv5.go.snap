@@ -17,16 +17,12 @@ import (
 
 //line samples/server/chiv5.go:14
 func chiV5Server() {
-	router :=
+	router := /*line <generated>:1*/ func() *chi.Mux {
+		mux := /*line samples/server/chiv5.go:15*/ chi.NewRouter()
 //line <generated>:1
-		func() *chi.Mux {
-			mux :=
-//line samples/server/chiv5.go:15
-				chi.NewRouter()
-//line <generated>:1
-			mux.Use(__orchestrion_chitrace.Middleware())
-			return mux
-		}()
+		mux.Use(__orchestrion_chitrace.Middleware())
+		return mux
+	}()
 //line samples/server/chiv5.go:16
 	router.Get("/", func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte("Hello World!\n"))

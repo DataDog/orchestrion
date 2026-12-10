@@ -10,7 +10,6 @@ func woven() {
   after() /*line input.go:2*/
 }
 
-//line input.go:5
 func f() { probe() }
 
 func probe() int { return 0 }

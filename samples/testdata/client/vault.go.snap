@@ -19,8 +19,7 @@ import (
 func vaultClient() {
 	c, err := api.NewClient(&api.Config{
 		Address: "http://vault.mydomain.com:8200",
-//line <generated>:1
-		HttpClient: __orchestrion_vaulttrace.NewHTTPClient(),
+		/*line <generated>:1*/ HttpClient: __orchestrion_vaulttrace.NewHTTPClient(),
 	})
 //line samples/client/vault.go:18
 	if err != nil {
@@ -30,11 +29,7 @@ func vaultClient() {
 }
 
 func vaultProvidedClient() {
-	c, err := api.NewClient(&api.Config{
-//line <generated>:1
-		HttpClient: __orchestrion_vaulttrace.WrapHTTPClient(
-//line samples/client/vault.go:26
-			&http.Client{}),
+	c, err := api.NewClient(&api.Config{ /*line <generated>:1*/ HttpClient: __orchestrion_vaulttrace.WrapHTTPClient( /*line samples/client/vault.go:26*/ &http.Client{}),
 		Address: "http://vault.mydomain.com:8200",
 	})
 	if err != nil {

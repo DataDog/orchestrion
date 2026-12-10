@@ -114,7 +114,7 @@ func myFunc2(name string, __argument__1 *http.Request) {
 }
 
 //dd:span foo3:bar3 type:request span.name:customName
-func myFunc3(name string) (__result__0 error) {
+func myFunc3(name string) (__result__0 /*line samples/server/other_handlers.go:86*/ error) {
 //line <generated>:1
 	{
 		ctx := context.TODO()

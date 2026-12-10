@@ -12,10 +12,7 @@ var pkgReq, _ = http.NewRequest("GET", "https://example.com", nil)
 
 // Matched at package scope: there is no enclosing function, so ArgumentOfType finds nothing.
 var pkgResp, pkgErr = pkgClient.Do(
-//line input.go:13
-  pkgReq.
-//line <generated>:1
-    WithContext(context.Background()),
+  /*line input.go:13*/ pkgReq. /*line <generated>:1*/ WithContext(context.Background()),
 )
 
 // Matched inside a function: ArgumentOfType resolves the context argument.
@@ -23,9 +20,6 @@ var pkgResp, pkgErr = pkgClient.Do(
 //line input.go:16
 func doRequest(ctx context.Context, client *http.Client, req *http.Request) {
   _, _ = client.Do(
-//line input.go:17
-    req.
-//line <generated>:1
-      WithContext(ctx),
+    /*line input.go:17*/ req. /*line <generated>:1*/ WithContext(ctx),
   ) /*line input.go:17*/
 }

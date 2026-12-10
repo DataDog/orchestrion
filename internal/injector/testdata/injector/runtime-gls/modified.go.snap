@@ -45,11 +45,7 @@ func newproc(fn *funcval) {
 //line input.go:27
   gp := getg()
   systemstack(func() {
-    newg :=
-//line <generated>:1
-      __dd_orchestrion_ctx_attach_go(
-//line input.go:29
-        newproc1(fn, gp))
+    newg := /*line <generated>:1*/ __dd_orchestrion_ctx_attach_go( /*line input.go:29*/ newproc1(fn, gp))
     runqput(nil, newg, true)
   })
 }
@@ -64,11 +60,7 @@ func newcoro(f func()) {
 //line input.go:35
   gp := getg()
   systemstack(func() {
-    gp =
-//line <generated>:1
-      __dd_orchestrion_ctx_attach_go(
-//line input.go:37
-        newproc1(nil, gp))
+    gp = /*line <generated>:1*/ __dd_orchestrion_ctx_attach_go( /*line input.go:37*/ newproc1(nil, gp))
   })
   _ = f
 }

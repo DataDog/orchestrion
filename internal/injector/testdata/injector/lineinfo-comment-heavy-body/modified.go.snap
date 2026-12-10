@@ -10,13 +10,11 @@ func woven() {
   after() /*line input.go:2*/
 }
 
-//line input.go:5
 func f() int {
 //line input.go:5
   return /*xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx*/ target(1) /*line input.go:4*/
 }
 
-//line input.go:7
 func following() { before() }
 
 func probe() int          { return 0 }

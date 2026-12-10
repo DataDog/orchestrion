@@ -13,7 +13,7 @@ func main() {
   fmt.Println("Hello from root module!")
 }
 
-func helloWorld(ctx context.Context) (__result__0 error) {
+func helloWorld(ctx context.Context) (__result__0 /*line input.go:12*/ error) {
 //line <generated>:1
   {
     var span __orchestrion_tracer.Span

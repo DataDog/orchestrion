@@ -13,7 +13,7 @@ import (
 // Returns a simple error
 
 //line input.go:10
-func returnsError() (__result__0 error) {
+func returnsError() (__result__0 /*line input.go:10*/ error) {
 //line <generated>:1
   {
     __orchestrion_fmt.Println("Testing FinalResultImplements for error (single result)")
@@ -32,7 +32,7 @@ func returnsError() (__result__0 error) {
 }
 
 // Returns multiple errors to test LastResultThatImplements
-func returnsMultipleErrors() (__result__0 error, _ string, __result__2 error) {
+func returnsMultipleErrors() (__result__0 /*line input.go:15*/ error, _ /*line input.go:15*/ string, __result__2 /*line input.go:15*/ error) {
 //line <generated>:1
   {
     __orchestrion_fmt.Println("Testing FinalResultImplements for error (multiple results)")
@@ -55,7 +55,7 @@ func returnsMultipleErrors() (__result__0 error, _ string, __result__2 error) {
 }
 
 // Returns an io.Reader
-func returnsReader() (__result__0 io.Reader) {
+func returnsReader() (__result__0 /*line input.go:20*/ io.Reader) {
 //line <generated>:1
   {
     __orchestrion_fmt.Println("Testing ResultThatImplements for io.Reader")
@@ -74,7 +74,7 @@ func returnsReader() (__result__0 io.Reader) {
 }
 
 // Returns a strings.Reader
-func returnsStringReader() (__result__0 *strings.Reader) {
+func returnsStringReader() (__result__0 /*line input.go:25*/ *strings.Reader) {
 //line <generated>:1
   {
     __orchestrion_fmt.Println("Testing ResultThatImplements for *strings.Reader")
@@ -116,7 +116,7 @@ func (r myValueReader) Read(p []byte) (n int, err error) {
   n = copy(p, []byte(r.data))
   return n, nil // Simplified
 }
-func returnsConcreteValueReader() (__result__0 myValueReader) {
+func returnsConcreteValueReader() (__result__0 /*line input.go:43*/ myValueReader) {
 //line <generated>:1
   {
     __orchestrion_fmt.Println("Testing ResultThatImplements for io.Reader (concrete value, value receiver)")
@@ -170,7 +170,7 @@ type myReadCloser struct{ *strings.Reader }
 
 //line input.go:68
 func (rc myReadCloser) Close() error { return nil }
-func returnsReadCloser() (__result__0 io.ReadCloser) {
+func returnsReadCloser() (__result__0 /*line input.go:69*/ io.ReadCloser) {
 //line <generated>:1
   {
     __orchestrion_fmt.Println("Testing ResultThatImplements for io.Reader (embedded)")
@@ -205,7 +205,7 @@ func returnsMyStringReaderAlias() *MyStringReader {
 type MyReader io.Reader
 
 //line input.go:83
-func returnsMyReaderAlias() (__result__0 MyReader) {
+func returnsMyReaderAlias() (__result__0 /*line input.go:83*/ MyReader) {
 //line <generated>:1
   {
     __orchestrion_fmt.Println("Testing ResultThatImplements for io.Reader (type alias interface)")
@@ -223,7 +223,7 @@ func returnsString() string {
 }
 
 // Function where the last result implementing an interface is NOT the final result
-func returnsErrorButNotLast() (__result__0 error, _ string) {
+func returnsErrorButNotLast() (__result__0 /*line input.go:93*/ error, _ /*line input.go:93*/ string) {
 //line <generated>:1
   {
     __orchestrion_fmt.Println("Testing distinction case: error in non-final position")

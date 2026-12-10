@@ -10,19 +10,11 @@ import (
 )
 
 //line input.go:5
-var cfgValue =
-//line <generated>:1
-func(cfg aws.Config) aws.Config {
+var cfgValue = /*line <generated>:1*/ func(cfg aws.Config) aws.Config {
   __orchestrion_awstrace.AppendMiddleware(&cfg)
   return cfg
-}(
-//line input.go:5
-  aws.Config{})
-var cfgPtr =
-//line <generated>:1
-func(cfg *aws.Config) *aws.Config {
+}( /*line input.go:5*/ aws.Config{})
+var cfgPtr = /*line <generated>:1*/ func(cfg *aws.Config) *aws.Config {
   __orchestrion_awstrace.AppendMiddleware(cfg)
   return cfg
-}(
-//line input.go:6
-  &aws.Config{})
+}( /*line input.go:6*/ &aws.Config{})

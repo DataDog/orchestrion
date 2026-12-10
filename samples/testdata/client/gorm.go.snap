@@ -28,24 +28,20 @@ func gormClient() {
 	}
 	defer sqlDB.Close()
 
-	db, err :=
+	db, err := /*line <generated>:1*/ func() (*gorm.DB, error) {
+		db, err := /*line samples/client/gorm.go:25*/ gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{})
 //line <generated>:1
-		func() (*gorm.DB, error) {
-			db, err :=
-//line samples/client/gorm.go:25
-				gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{})
-//line <generated>:1
-			if err != nil {
-				return db, err
-			}
-			if _, ok := db.Plugins["DDTracePlugin"]; ok {
-				return db, nil
-			}
-			if err := db.Use(__orchestrion_gormtrace.NewTracePlugin()); err != nil {
-				return nil, err
-			}
+		if err != nil {
+			return db, err
+		}
+		if _, ok := db.Plugins["DDTracePlugin"]; ok {
 			return db, nil
-		}()
+		}
+		if err := db.Use(__orchestrion_gormtrace.NewTracePlugin()); err != nil {
+			return nil, err
+		}
+		return db, nil
+	}()
 //line samples/client/gorm.go:26
 	if err != nil {
 		log.Fatal(err)

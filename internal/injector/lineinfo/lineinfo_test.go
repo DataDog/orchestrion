@@ -10,6 +10,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"strconv"
 	"testing"
 
 	"github.com/dave/dst"
@@ -252,7 +253,7 @@ func TestFormatFileVerificationFailureKeepsFallbackOutput(t *testing.T) {
 	require.NotEmpty(t, out)
 	assert.GreaterOrEqual(t, renders, 2, "the loop must have rendered at least twice")
 	assert.NotContains(t, string(out), "this is not go source code", "the poisoned bytes must not be returned")
-	assert.Equal(t, string(want), string(out), "fallback must not contain partial pass anchors")
+	assert.Equal(t, "//line input.go:1:1\n"+string(want), string(out), "fallback must not contain partial pass anchors")
 	assertOriginalLines(t, out)
 }
 
@@ -306,5 +307,126 @@ func TestDegradedOutputRestoresDecorationSlots(t *testing.T) {
 	log := zerolog.Nop()
 	out, err := a.degradedOutput(assert.AnError, &log)
 	require.NoError(t, err)
-	assert.Equal(t, string(want), string(out))
+	assert.Equal(t, "//line input.go:1:1\n"+string(want), string(out))
+}
+
+func TestFormatFileWrappedCallsConverge(t *testing.T) {
+	fset := token.NewFileSet()
+	parsed, err := parser.ParseFile(fset, "input.go", `package p
+
+import "fmt"
+
+func f() {
+	fmt.Println("first")
+	fmt.Println("second")
+}
+`, parser.ParseComments)
+	require.NoError(t, err)
+	dec := decorator.NewDecorator(fset)
+	file, err := dec.DecorateFile(parsed)
+	require.NoError(t, err)
+	fn := file.Decls[1].(*dst.FuncDecl)
+	for _, stmt := range fn.Body.List {
+		expr := stmt.(*dst.ExprStmt)
+		expr.X = &dst.CallExpr{Fun: dst.NewIdent("wrap"), Args: []dst.Expr{expr.X}}
+	}
+	a := newTestAnnotator(t, dec, file)
+	renders := 0
+	out, err := FormatFile(Options{
+		Decorator: dec, File: file, NewRestorer: a.newRestorer, WrittenAs: a.writtenAs,
+		PostProcess: func(src []byte) []byte {
+			renders++
+			return postProcessTest(src)
+		},
+	})
+	require.NoError(t, err)
+	assert.LessOrEqual(t, renders, maxPasses, "wrapped calls must not enter dense fallback")
+	assert.Contains(t, string(out), "package p\n\nimport", "dense fallback must not anchor the unchanged import")
+	rendered, err := a.render()
+	require.NoError(t, err)
+	needs, err := a.inspect(rendered, false)
+	require.NoError(t, err)
+	assert.Empty(t, needs)
+}
+
+func TestAnchorAttributionBoundaries(t *testing.T) {
+	for _, interveningBoundary := range []bool{false, true} {
+		t.Run(strconv.FormatBool(interveningBoundary), func(t *testing.T) {
+			dec, file, _ := wovenFile(t)
+			a := newTestAnnotator(t, dec, file)
+			first, second := dst.NewIdent("first"), dst.NewIdent("second")
+			needs := []anchorNeed{
+				{dst: first, token: anchorGenerated, expected: token.Position{Filename: a.genFilename, Line: 1}, printedLine: 2, drifted: true},
+				{dst: second, token: anchorGenerated, expected: token.Position{Filename: a.genFilename, Line: 1}, printedLine: 5, drifted: true},
+			}
+			if interveningBoundary {
+				needs[1].boundary = 1
+			} else {
+				a.anchors[anchorKey{node: first, token: anchorGenerated, value: 1}] = true
+			}
+			expected := 1
+			if interveningBoundary {
+				expected = 2
+			}
+			assert.Equal(t, expected, a.anchor(needs, false))
+			assert.NotEmpty(t, second.Decs.Start)
+		})
+	}
+}
+
+func TestFirstTokenOwner(t *testing.T) {
+	outer, middle, leaf := &ast.CallExpr{}, &ast.SelectorExpr{}, &ast.Ident{Name: "leaf"}
+	children := map[ast.Node]ast.Node{outer: middle, middle: leaf}
+	for _, leafOriginal := range []bool{false, true} {
+		resolve := func(node ast.Node) bool { return node != leaf || leafOriginal }
+		child := func(node ast.Node) ast.Node { return children[node] }
+		assert.Equal(t, leafOriginal, startsAtOriginalToken(outer, resolve, child))
+		assert.Equal(t, !leafOriginal, firstTokenGenerated(outer, resolve, child))
+	}
+}
+
+func TestPlaceInlineAnchorReplacesAndPrecedesLineComment(t *testing.T) {
+	dec, file, _ := wovenFile(t)
+	a := newTestAnnotator(t, dec, file)
+	for _, empty := range []bool{false, true} {
+		body := &dst.BlockStmt{}
+		fn := &dst.FuncDecl{Body: body}
+		slot := &body.Decs.Lbrace
+		if !empty {
+			stmt := &dst.ReturnStmt{}
+			body.List = []dst.Stmt{stmt}
+			slot = &stmt.Decs.End
+		}
+		slot.Append("// trailing comment")
+		for _, line := range []int{20, 21} {
+			a.placeInlineAnchor(anchorNeed{dst: fn, token: anchorRbrace}, token.Position{Filename: "input.go", Line: line})
+		}
+		assert.Equal(t, dst.Decorations{"/*line input.go:21*/", "// trailing comment"}, *slot)
+	}
+}
+
+func TestDegradedOutputWithLicenseHeader(t *testing.T) {
+	dec, file, _ := wovenFile(t)
+	file.Decs.Start.Prepend("// Copyright example", "\n")
+	a := newTestAnnotator(t, dec, file)
+	a.seedBaseDirective()
+	log := zerolog.Nop()
+	out, err := a.degradedOutput(assert.AnError, &log)
+	require.NoError(t, err)
+	assert.True(t, bytes.HasPrefix(out, []byte("//line input.go:1:1\n")))
+	assert.Contains(t, string(out), "// Copyright example")
+	assertOriginalLines(t, out)
+}
+
+func TestAnchorInlineDeltaUsesTokenLine(t *testing.T) {
+	dec, file, _ := wovenFile(t)
+	a := newTestAnnotator(t, dec, file)
+	call := &dst.CallExpr{Fun: dst.NewIdent("call")}
+	next := &dst.ReturnStmt{}
+	assert.Equal(t, 1, a.anchor([]anchorNeed{
+		{dst: call, token: anchorLparen, expected: token.Position{Filename: "input.go", Line: 10}, printedLine: 5, carrierEndLine: 2, drifted: true},
+		{dst: next, token: anchorPos, expected: token.Position{Filename: "input.go", Line: 11}, printedLine: 6, drifted: true},
+	}, false))
+	assert.Equal(t, dst.Decorations{"/*line input.go:7*/"}, call.Decs.Fun)
+	assert.Empty(t, next.Decs.Start)
 }

@@ -17,9 +17,7 @@ import (
 
 //line samples/client/grpc.go:14
 func grpcClient() {
-	conn, err := grpc.Dial("localhost:50051", grpc.WithInsecure(),
-//line <generated>:1
-		grpc.WithChainStreamInterceptor(__orchestrion_grpctrace.StreamClientInterceptor()), grpc.WithChainUnaryInterceptor(__orchestrion_grpctrace.UnaryClientInterceptor()))
+	conn, err := grpc.Dial("localhost:50051", grpc.WithInsecure() /*line <generated>:1*/, grpc.WithChainStreamInterceptor(__orchestrion_grpctrace.StreamClientInterceptor()), grpc.WithChainUnaryInterceptor(__orchestrion_grpctrace.UnaryClientInterceptor()))
 //line samples/client/grpc.go:16
 	if err != nil {
 		log.Fatal(err)
