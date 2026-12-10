@@ -13,8 +13,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-
-	"github.com/blakesmith/ar"
 )
 
 // ErrNoFingerprint reports an archive without compiler export-data identity.
@@ -49,7 +47,7 @@ func Fingerprint(filename string) (string, error) {
 	}
 	defer file.Close()
 
-	rd := ar.NewReader(file)
+	rd := NewReader(file)
 	for {
 		hdr, err := rd.Next()
 		if errors.Is(err, io.EOF) {
