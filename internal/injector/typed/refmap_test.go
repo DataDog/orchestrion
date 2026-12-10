@@ -1506,3 +1506,39 @@ var _ unsafe.Pointer
 	env.requireSpec(t, "unsafe", "_")
 	require.False(t, rm.AddSyntheticImports(env.file))
 }
+
+func TestImportAliasPlanningDotImportInjectedDeclaration(t *testing.T) {
+	env := decoratePackage(t, []srcFile{src(`package test
+import . "strings"
+func lower(s string) string { return ToLower(s) }
+func upper(s string) string { return ToUpper(s) }
+`)})[0]
+	env.file.Decls = append(env.file.Decls, &dst.GenDecl{Tok: token.TYPE, Specs: []dst.Spec{
+		&dst.TypeSpec{Name: dst.NewIdent("Reader"), Type: dst.NewIdent("int")},
+	}})
+	rm := NewReferenceMap(env.nodeMap, env.scopes)
+	require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "strings", "strings"))
+	require.True(t, rm.AddSyntheticImports(env.file))
+	env.requireSpec(t, "strings", "__orchestrion_strings")
+}
+
+func TestImportAliasPlanningRepeatedFinalization(t *testing.T) {
+	env := decoratePackage(t, []srcFile{src("package test")})[0]
+	rm := NewReferenceMap(env.nodeMap, env.scopes)
+	require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "time", "time"))
+	require.True(t, rm.AddSyntheticImports(env.file))
+	require.False(t, rm.AddSyntheticImports(env.file))
+	require.Equal(t, ImportStatement, rm.Map()["time"])
+}
+
+func TestImportAliasPlanningSanitizesRequest(t *testing.T) {
+	for _, base := range []string{".", "", "with-dash"} {
+		t.Run(base, func(t *testing.T) {
+			env := decoratePackage(t, []srcFile{src("package test")})[0]
+			rm := NewReferenceMap(env.nodeMap, env.scopes)
+			require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "with-dash", base))
+			require.True(t, rm.AddSyntheticImports(env.file))
+			env.requireSpec(t, "with-dash", "__orchestrion_with_dash")
+		})
+	}
+}

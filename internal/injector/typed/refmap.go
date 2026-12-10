@@ -140,7 +140,6 @@ func (r *ReferenceMap) AddSyntheticImports(file *dst.File) bool {
 		refs := refIdents[path]
 
 		if len(specs) == 0 {
-			// The file does not import the path yet.
 			req := r.requests[path]
 			if req.base == "" && req.blank {
 				// Blank-only request: the path needs to be imported for its side effects.
@@ -180,7 +179,14 @@ func (r *ReferenceMap) AddSyntheticImports(file *dst.File) bool {
 			// Dot import: the restorer prints the path's references bare. Keep the dot import
 			// while every bare reference still resolves to the package; otherwise the whole
 			// file must switch to a qualified name (the restorer supports one name per path).
-			if anyRefShadowed(scopes, refs, func(ident *dst.Ident) string { return ident.Name }) {
+			declarationConflict := false
+			for name := range facts.importNames[path] {
+				if scopes.declaredNames[name] {
+					declarationConflict = true
+					break
+				}
+			}
+			if declarationConflict || anyRefShadowed(scopes, refs, func(ident *dst.Ident) string { return ident.Name }) {
 				sel := &aliasSelection{facts: facts, scopes: scopes, allocated: allocated, path: path, req: r.requests[path], refs: refs}
 				alias := sel.allocate("")
 				retained.Name = &dst.Ident{Name: alias}
@@ -188,7 +194,7 @@ func (r *ReferenceMap) AddSyntheticImports(file *dst.File) bool {
 				allocated[path] = alias
 				changed = true
 			}
-			// The dot import itself is kept as-is, so the file stays untouched.
+			// Keep untouched dot imports in r.refs for compatibility with existing dot-import fixtures.
 		case "_":
 			// Blank import: it binds no name, so a qualified reference needs a named import.
 			if len(refs) > 0 {
@@ -229,6 +235,7 @@ func (r *ReferenceMap) AddSyntheticImports(file *dst.File) bool {
 		r.refs = nil
 	}
 
+	r.requests = nil
 	return changed
 }
 
@@ -249,9 +256,11 @@ type aliasSelection struct {
 // allocated, and not shadowed at any of the path's references.
 func (sel *aliasSelection) allocate(retainedName string) string {
 	name := ""
+	if sel.req.base != "_" && sel.req.base != "." {
+		name = sanitizeIdentifier(sel.req.base)
+	}
 	switch {
-	case sel.req.base != "" && sel.req.base != "_":
-		name = sel.req.base
+	case name != "":
 	case sel.facts.realNames[sel.path] != "":
 		name = sel.facts.realNames[sel.path]
 	case retainedName != "":
@@ -318,6 +327,15 @@ func (f *fileFacts) otherImportName(path string, name string) bool {
 	return false
 }
 
+func (f *fileFacts) addDotImport(pkg *types.Package) {
+	f.realNames[pkg.Path()] = pkg.Name()
+	for _, name := range pkg.Scope().Names() {
+		if ast.IsExported(name) {
+			f.importNames[pkg.Path()][name] = true
+		}
+	}
+}
+
 func (r *ReferenceMap) fileFacts(file *dst.File) *fileFacts {
 	facts := &fileFacts{
 		packageNames: make(map[string]bool),
@@ -348,7 +366,8 @@ func (r *ReferenceMap) fileFacts(file *dst.File) *fileFacts {
 		if astFile, ok := r.nodeMap[file].(*ast.File); ok {
 			if fileScope := r.scopes[astFile]; fileScope != nil {
 				for _, name := range fileScope.Names() {
-					if pkgName, ok := fileScope.Lookup(name).(*types.PkgName); ok {
+					obj := fileScope.Lookup(name)
+					if pkgName, ok := obj.(*types.PkgName); ok {
 						path := pkgName.Imported().Path()
 						names := facts.importNames[path]
 						if names == nil {
@@ -357,6 +376,9 @@ func (r *ReferenceMap) fileFacts(file *dst.File) *fileFacts {
 						}
 						names[pkgName.Name()] = true
 						facts.realNames[path] = pkgName.Imported().Name()
+					} else if pkg := obj.Pkg(); pkg != nil && facts.importNames[pkg.Path()] != nil && facts.realNames[pkg.Path()] == "" {
+						// Dot imports put exported objects directly in the file scope, not a PkgName.
+						facts.addDotImport(pkg)
 					}
 				}
 				// Package-level names from every file of the package. This covers declarations

@@ -48,6 +48,7 @@ const (
 	refSelector
 	refBareDot
 	refSamePackage
+	refBuiltin
 )
 
 type capturedRef struct {
@@ -228,6 +229,15 @@ func captureIntendedRefs(env *bindingEnv, args captureArgs) ([]capturedRef, erro
 
 	refs := make([]capturedRef, 0, 16)
 	dst.Inspect(file, func(node dst.Node) bool {
+		if call, ok := node.(*dst.CallExpr); ok {
+			if ident, ok := call.Fun.(*dst.Ident); ok && ident.Name == "append" && ident.Path == "" && decoratorNodes[ident] == nil {
+				if restored, ok := restorerNodes[ident].(*ast.Ident); ok {
+					refs = append(refs, capturedRef{kind: refBuiltin, ordinal: identOrder[restored], member: ident.Name})
+				} else {
+					errs = append(errs, errors.New("no restored identifier for generated append call"))
+				}
+			}
+		}
 		ident, ok := node.(*dst.Ident)
 		if !ok || ident.Path == "" {
 			return true
@@ -427,29 +437,17 @@ func verifyBindings(files []string, captured map[string][]capturedRef, lookup fu
 					continue
 				}
 				checked++
+			case refBuiltin:
+				ident := lookupIdentByOrdinal(identOrder, ref.ordinal)
+				if _, isBuiltin := info.Uses[ident].(*types.Builtin); !isBuiltin {
+					fail("generated %s must resolve to the universe scope, got %T", ref.member, info.Uses[ident])
+					continue
+				}
+				checked++
 			case refInvalid:
 				fail("%s: capture failed: %v", filename, ref.invalid)
 			}
 		}
-	}
-
-	// Structural guard: generated code must keep resolving predeclared identifiers (e.g.
-	// append) to the universe scope, which rejects alias schemes that would shadow them.
-	for _, astFile := range astFiles {
-		ast.Inspect(astFile, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			ident, ok := call.Fun.(*ast.Ident)
-			if !ok || ident.Name != "append" {
-				return true
-			}
-			if _, isBuiltin := info.Uses[ident].(*types.Builtin); !isBuiltin {
-				fail("append must resolve to the universe scope, got %T", info.Uses[ident])
-			}
-			return true
-		})
 	}
 
 	if total := countCaptured(captured); checked != total {
@@ -507,4 +505,45 @@ var _ = v.Floor()
 	errs := verifyBindings([]string{file}, captured, lookup, "dummy/test/module")
 	require.NotEmpty(t, errs, "the invariant must catch the wrong binding")
 	assert.Contains(t, errs[0].Error(), "must resolve to package strings")
+}
+
+func TestVerifyBindingsAppend(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		body      string
+		generated bool
+		wantError bool
+	}{
+		{name: "source local", body: `append := func(s string) string { return s }; _ = append("x")`},
+		{name: "generated builtin", body: `_ = append([]int{}, 1)`, generated: true},
+		{name: "generated shadowed", body: `append := func(s string) string { return s }; _ = append("x")`, generated: true, wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			filename := filepath.Join(t.TempDir(), "input.go")
+			code := "package test\nfunc f() { " + tc.body + " }\n"
+			require.NoError(t, os.WriteFile(filename, []byte(code), 0o600))
+			var refs []capturedRef
+			if tc.generated {
+				file, err := parser.ParseFile(token.NewFileSet(), filename, code, 0)
+				require.NoError(t, err)
+				ordinal, appendOrdinal := 0, 0
+				ast.Inspect(file, func(node ast.Node) bool {
+					if ident, ok := node.(*ast.Ident); ok {
+						if ident.Name == "append" {
+							appendOrdinal = ordinal
+						}
+						ordinal++
+					}
+					return true
+				})
+				refs = append(refs, capturedRef{kind: refBuiltin, ordinal: appendOrdinal, member: "append"})
+			}
+			errs := verifyBindings([]string{filename}, map[string][]capturedRef{filename: refs}, nil, "test")
+			if tc.wantError {
+				require.ErrorContains(t, errors.Join(errs...), "generated append must resolve to the universe scope")
+			} else {
+				require.Empty(t, errs)
+			}
+		})
+	}
 }
