@@ -296,6 +296,37 @@ func assertSpreadHygiene(t *testing.T, arg dst.Expr, original dst.Expr, allowedT
 
 // --- Tests ---------------------------------------------------------------------
 
+func TestAppendArgsGenericSoleTupleRejected(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		parameters string
+		arguments  string
+	}{
+		{name: "IndexExpr", parameters: "T any", arguments: "int"},
+		{name: "IndexListExpr", parameters: "T, U any", arguments: "int, string"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newAdviceEnv(t, fmt.Sprintf(`package test
+func sink[%s](vals ...any) {}
+func two() (any, any) { return 1, 2 }
+func f() { sink[%s](two()) }
+`, tc.parameters, tc.arguments))
+			adv := advice.AppendArgs(typed.Any, code.MustTemplate(`"woven"`, nil, context.GoLangVersion{}))
+			res := env.apply(t, adv, func(call *dst.CallExpr) bool {
+				switch call.Fun.(type) {
+				case *dst.IndexExpr, *dst.IndexListExpr:
+					return true
+				default:
+					return false
+				}
+			})
+			require.Len(t, res, 1)
+			assert.False(t, res[0].modified)
+			assert.EqualError(t, res[0].err, "append-arguments: cannot append arguments to the call to sink: its sole argument is an expression with 2 values")
+		})
+	}
+}
+
 func TestAppendArgs(t *testing.T) {
 	t.Run("AddedImports", func(t *testing.T) {
 		type testCase struct {
