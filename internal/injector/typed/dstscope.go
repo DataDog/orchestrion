@@ -43,7 +43,7 @@ func newDstScopes(file *dst.File) *dstScopes {
 		case *dst.FuncDecl:
 			// Method names occupy the method namespace of their type; only the function name
 			// itself is a package-level identifier.
-			if decl.Recv == nil {
+			if decl.Recv == nil && decl.Name.Name != "init" {
 				s.declaredNames[decl.Name.Name] = true
 			}
 		case *dst.GenDecl:
@@ -60,6 +60,30 @@ func newDstScopes(file *dst.File) *dstScopes {
 		}
 	}
 	return s
+}
+
+// implicitConstShadows checks names in scope when later specs repeat the RHS at i.
+func implicitConstShadows(specs []dst.Spec, i int, name string) bool {
+	value, ok := specs[i].(*dst.ValueSpec)
+	if !ok || len(value.Values) == 0 {
+		return false
+	}
+	last := i
+	for j := i + 1; j < len(specs); j++ {
+		next, ok := specs[j].(*dst.ValueSpec)
+		if !ok || len(next.Values) > 0 || next.Type != nil {
+			break
+		}
+		last = j
+	}
+	for _, repeated := range specs[i:last] {
+		for _, ident := range repeated.(*dst.ValueSpec).Names {
+			if ident.Name == name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // shadowedAt reports whether name is declared in any scope that encloses ref, so that name does
@@ -104,12 +128,15 @@ func (s *dstScopes) shadowedAt(ref dst.Node, name string) bool {
 			if _, local := s.parents[ancestor].(*dst.DeclStmt); !local {
 				break
 			}
-			for _, spec := range ancestor.Specs {
+			for i, spec := range ancestor.Specs {
 				// A local type scopes its own expression. Values scope only later specs.
 				if typ, ok := spec.(*dst.TypeSpec); ok && identIs(typ.Name, name) {
 					return true
 				}
 				if spec == child {
+					if ancestor.Tok == token.CONST && implicitConstShadows(ancestor.Specs, i, name) {
+						return true
+					}
 					break
 				}
 				if value, ok := spec.(*dst.ValueSpec); ok {

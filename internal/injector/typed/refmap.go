@@ -65,13 +65,6 @@ func (r *ReferenceMap) AddImport(file *dst.File, nodes []dst.Node, path string, 
 		panic("nodeChain must not be empty")
 	}
 
-	if localName == "_" {
-		// An existing import already initializes the package. Do not plan it again.
-		if _, imported := hasImport(file, path); imported {
-			return false
-		}
-	}
-
 	if r.requests == nil {
 		r.requests = make(map[string]*importRequest)
 	}
@@ -83,6 +76,9 @@ func (r *ReferenceMap) AddImport(file *dst.File, nodes []dst.Node, path string, 
 
 	if localName == "_" {
 		req.blank = true
+		if _, imported := hasImport(file, path); imported {
+			return false
+		}
 		return r.add(path, ImportStatement)
 	}
 
@@ -116,6 +112,13 @@ func (r *ReferenceMap) AddLink(file *dst.File, path string) bool {
 // allocated for the whole file, with a deterministic numeric suffix whenever the base name is
 // taken.
 func (r *ReferenceMap) AddSyntheticImports(file *dst.File) bool {
+	// Plan the paths that advice requested. An import the advice never requests stays
+	// untouched, even when a reference to it is shadowed: planning it would rewrite the
+	// file's own import without the advice asking for it.
+	if len(r.requests) == 0 {
+		return false
+	}
+
 	// Every path-bearing identifier of the final file, original and generated alike.
 	refIdents := make(map[string][]*dst.Ident)
 	dst.Inspect(file, func(node dst.Node) bool {
@@ -124,13 +127,6 @@ func (r *ReferenceMap) AddSyntheticImports(file *dst.File) bool {
 		}
 		return true
 	})
-
-	// Plan the paths that advice requested. An import the advice never requests stays
-	// untouched, even when a reference to it is shadowed: planning it would rewrite the
-	// file's own import without the advice asking for it.
-	if len(r.requests) == 0 {
-		return false
-	}
 
 	scopes := newDstScopes(file)
 	facts := r.fileFacts(file)
@@ -167,6 +163,18 @@ func (r *ReferenceMap) AddSyntheticImports(file *dst.File) bool {
 		}
 
 		retained := RetainedImportSpec(specs)
+		req := r.requests[path]
+		if len(refs) == 0 && req.blank {
+			if SpecName(retained) != "_" {
+				retained.Name = &dst.Ident{Name: "_"}
+				changed = true
+			}
+			continue
+		}
+		if req.base == "" && req.blank {
+			// A blank-only request does not change names used by existing references.
+			continue
+		}
 		switch SpecName(retained) {
 		case ".":
 			// Dot import: the restorer prints the path's references bare. Keep the dot import
@@ -261,7 +269,7 @@ func (sel *aliasSelection) allocate(retainedName string) string {
 }
 
 func (sel *aliasSelection) taken(name string) bool {
-	if sel.facts.packageNames[name] {
+	if sel.facts.packageNames[name] || sel.scopes.declaredNames[name] {
 		return true
 	}
 	// One alias per path per file: a candidate already allocated for any path is taken.

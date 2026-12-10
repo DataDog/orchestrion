@@ -34,8 +34,7 @@ import (
 //
 // Generated references are simulated by wrapping the os.Getenv join-point call, exactly like
 // wrap-expression advice does. The scopes of the original source come from a real type check, so
-// the shadowing shapes reflect go/types semantics. The scenario IDs map to the rows of the #950
-// test matrix (see /tmp/orch-bash/950/test-matrix.md and the adversarial review).
+// the shadowing shapes reflect go/types semantics.
 
 var sharedImporter = importer.Default()
 
@@ -1459,4 +1458,51 @@ func use() {
 			env.requireSpec(t, "os", tc.alias)
 		})
 	}
+}
+
+func TestImportAliasPlanningImplicitConstRHS(t *testing.T) {
+	for _, block := range []string{
+		`const (__orchestrion_time = t.Second; b)`,
+		`const (a = t.Second; __orchestrion_time; c)`,
+	} {
+		t.Run(block, func(t *testing.T) {
+			env := decoratePackage(t, []srcFile{src("package test\nimport t \"time\"\nfunc use() { " + block + " }")})[0]
+			env.file.Decls = append(env.file.Decls, &dst.FuncDecl{
+				Name: dst.NewIdent("join"),
+				Type: &dst.FuncType{Params: &dst.FieldList{}},
+				Body: &dst.BlockStmt{List: []dst.Stmt{
+					&dst.AssignStmt{Lhs: []dst.Expr{dst.NewIdent("t")}, Tok: token.DEFINE, Rhs: []dst.Expr{&dst.BasicLit{Kind: token.INT, Value: "0"}}},
+					&dst.AssignStmt{Lhs: []dst.Expr{dst.NewIdent("_")}, Tok: token.ASSIGN, Rhs: []dst.Expr{&dst.Ident{Name: "Second", Path: "time"}}},
+				}},
+			})
+			rm := NewReferenceMap(env.nodeMap, env.scopes)
+			require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "time", "time"))
+			require.True(t, rm.AddSyntheticImports(env.file))
+			env.requireSpec(t, "time", "__orchestrion_time1")
+		})
+	}
+}
+
+func TestImportAliasPlanningInjectedPackageNameWithoutReferences(t *testing.T) {
+	env := decoratePackage(t, []srcFile{src("package test")})[0]
+	env.file.Decls = append(env.file.Decls, &dst.GenDecl{Tok: token.VAR, Specs: []dst.Spec{
+		&dst.ValueSpec{Names: []*dst.Ident{dst.NewIdent("__orchestrion_time")}, Type: dst.NewIdent("int")},
+	}})
+	rm := NewReferenceMap(env.nodeMap, env.scopes)
+	require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "time", "time"))
+	require.True(t, rm.AddSyntheticImports(env.file))
+	env.requireSpec(t, "time", "__orchestrion_time1")
+}
+
+func TestImportAliasPlanningBlankRequestWithoutReferences(t *testing.T) {
+	env := decoratePackage(t, []srcFile{src(`package test
+import "unsafe"
+var _ unsafe.Pointer
+`)})[0]
+	env.file.Decls = env.file.Decls[:1]
+	rm := NewReferenceMap(env.nodeMap, env.scopes)
+	require.False(t, rm.AddImport(env.file, []dst.Node{env.file}, "unsafe", "_"))
+	require.True(t, rm.AddSyntheticImports(env.file))
+	env.requireSpec(t, "unsafe", "_")
+	require.False(t, rm.AddSyntheticImports(env.file))
 }
