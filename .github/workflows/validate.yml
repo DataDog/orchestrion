@@ -291,6 +291,8 @@ jobs:
           fi
           gotestsum --format=standard-quiet "--junitfile=${{ github.workspace }}/junit/unit.xml" -- "${test_args[@]}" "-coverprofile=${{ github.workspace }}/coverage/unit.out" ./...
           (cd samples && gotestsum --format=standard-quiet "--junitfile=${{ github.workspace }}/junit/samples.xml" -- "${test_args[@]}" "-coverprofile=${{ github.workspace }}/coverage/samples.out" ./...)
+      - name: Test documentation generator
+        run: go -C _docs test ./generator
       - name: Upload test results to Datadog
         # Run after a test failure, because failed tests are the reason for the upload. Fork pull
         # requests have no access to the secret. An upload failure does not fail the job. The action

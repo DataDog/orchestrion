@@ -144,6 +144,7 @@ test: ## Run unit tests
 test: gotestfmt
 	set -euo pipefail
 	go test -json -v -timeout=5m ./... 2>&1 | tee ./gotest.log | gotestfmt
+	go -C _docs test ./generator
 
 .ONESHELL:
 test-e2e: ## Run end-to-end tests

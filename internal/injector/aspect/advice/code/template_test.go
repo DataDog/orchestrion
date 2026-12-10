@@ -44,6 +44,11 @@ func (m mockAdviceContext) Importer() types.Importer {
 	return nil
 }
 
+func (m mockAdviceContext) ObjectOf(dst.Expr) types.Object {
+	assert.FailNow(m.t, "unexpected method call")
+	return nil
+}
+
 func (m mockAdviceContext) ResolveType(dst.Expr) types.Type {
 	assert.FailNow(m.t, "unexpected method call")
 	return nil

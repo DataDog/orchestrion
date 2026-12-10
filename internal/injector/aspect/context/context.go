@@ -54,6 +54,10 @@ type AspectContext interface {
 	// ResolveType resolves a dst.Expr to its corresponding types.Type.
 	ResolveType(dst.Expr) types.Type
 
+	// ObjectOf returns the object referenced by an identifier or selector.
+	// It returns nil if the object is unavailable.
+	ObjectOf(dst.Expr) types.Object
+
 	// Importer returns the type importer that was used to type-check the files
 	// this node belongs to. It resolves packages exactly as the compiler sees
 	// them (backed by the compilation's importcfg), so it should be preferred
@@ -367,4 +371,46 @@ func (c *context) ResolveType(expr dst.Expr) types.Type {
 	}
 
 	return nil
+}
+
+func (c *context) ObjectOf(expr dst.Expr) types.Object {
+	var ident *ast.Ident
+	switch node := c.nodeMap[expr].(type) {
+	case *ast.Ident:
+		ident = node
+	case *ast.SelectorExpr:
+		ident = node.Sel
+	default:
+		return nil
+	}
+	return c.typeInfo.Uses[ident]
+}
+
+// IsGenericFunction reports whether expr refers to a declared generic function.
+// Use the declaration because instantiated method signatures can omit receivers.
+func IsGenericFunction(ctx AspectContext, expr dst.Expr) bool {
+	fn, ok := ctx.ObjectOf(expr).(*types.Func)
+	if !ok {
+		return false
+	}
+	signature, ok := fn.Type().(*types.Signature)
+	return ok && signature.Recv() == nil && signature.TypeParams().Len() > 0
+}
+
+// InstantiatedFunctionTarget returns the operand of an explicit instantiation
+// only when type information identifies it as a declared generic function.
+func InstantiatedFunctionTarget(ctx AspectContext, expr dst.Expr) (*dst.Expr, bool) {
+	var target *dst.Expr
+	switch indexed := expr.(type) {
+	case *dst.IndexExpr:
+		target = &indexed.X
+	case *dst.IndexListExpr:
+		target = &indexed.X
+	default:
+		return nil, false
+	}
+	if !IsGenericFunction(ctx, *target) {
+		return nil, false
+	}
+	return target, true
 }

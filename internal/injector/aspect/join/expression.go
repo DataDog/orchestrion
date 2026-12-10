@@ -45,7 +45,12 @@ func (i *functionCall) Matches(ctx context.AspectContext) bool {
 		return false
 	}
 
-	switch fun := call.Fun.(type) {
+	callee := call.Fun
+	if target, ok := context.InstantiatedFunctionTarget(ctx, callee); ok {
+		callee = *target
+	}
+
+	switch fun := callee.(type) {
 	case *dst.Ident:
 		return fun.Path == i.ImportPath && fun.Name == i.Name
 	case *dst.SelectorExpr:
