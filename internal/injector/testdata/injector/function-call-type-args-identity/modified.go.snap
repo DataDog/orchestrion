@@ -8,10 +8,9 @@ func Mark[T any](v T) T  { return v }
 func Clone[T any](v T) T { return v }
 
 func Use(xs []int) []int {
-  var _ func(int) int
   _ = Clone[int](1)
   return Mark(//line <generated>:1
 
-//line input.go:11
+//line input.go:10
     slices.Clone[[]int](xs))
 }

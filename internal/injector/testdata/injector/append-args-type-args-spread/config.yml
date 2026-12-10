@@ -2,7 +2,7 @@
 ---
 # append-args on a spread call with spare caller capacity: the golden
 # asserts the generated code shape; the runtime backing-array and
-# single-evaluation checks live in TestInjectorTypeArgsRuntime (A04).
+# single-evaluation checks live in TestInjectorTypeArgsRuntime.
 aspects:
   - join-point:
       function-call: One

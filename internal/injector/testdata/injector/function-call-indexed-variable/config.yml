@@ -9,6 +9,8 @@ aspects:
   - join-point:
       one-of:
         - function-call: Handlers
+        - function-call: p
+        - function-call: handlersArray
         - function-call: Table
         - function-call: TableInt
         - function-call: Ctl
@@ -40,5 +42,6 @@ code: |-
     d := Handlers[int]()
     e := Table["x"]()
     _ = TableInt[0]()
+    _ = handlersArray[0]()
     return a, b, c, d, e
   }

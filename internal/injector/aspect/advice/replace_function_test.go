@@ -91,8 +91,6 @@ func TestReplaceFunctionTypeArgs(t *testing.T) {
 		name string
 		// src is appended to the standard declarations.
 		src string
-		// extra declares synthetic external packages (path -> source).
-		extra map[string]string
 		// callee is the rendered callee the advice is applied to.
 		callee string
 		// target is the replacement symbol.
@@ -188,13 +186,13 @@ func TestReplaceFunctionTypeArgs(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			fx := contexttest.New(t, redirectImportPath, buildRedirectSrc(tc.src), tc.extra)
+			fx := contexttest.New(t, redirectImportPath, buildRedirectSrc(tc.src), nil)
 
 			call := applyReplace(t, fx, tc.callee, tc.target)
 
 			assert.Equal(t, tc.wantCallee, contexttest.RenderExpr(call.Fun), "unexpected rewritten callee")
 
-			err := contexttest.CheckSource(t, redirectImportPath, fx.Source(t), tc.extra)
+			err := contexttest.CheckSource(t, redirectImportPath, fx.Source(t), nil)
 			if tc.wantErr == "" {
 				require.NoError(t, err, "the rewritten source must type-check")
 				return
@@ -208,8 +206,8 @@ func TestReplaceFunctionTypeArgs(t *testing.T) {
 // TestReplaceFunctionIndexedCallee guards whole-callee replacement for indexed
 // callees that are not confirmed generic instantiations: ordinary value
 // indexes, callees without type information, and non-function index-list
-// operands such as generic type conversions. The saved
-// prototype unwrapped all of these; it must not regress that way.
+// operands such as generic type conversions. These callees must be replaced
+// as a whole, not unwrapped.
 func TestReplaceFunctionIndexedCallee(t *testing.T) {
 	t.Run("value index", func(t *testing.T) {
 		fx := contexttest.New(t, redirectImportPath, buildRedirectSrc("\nfunc Use() int { return handlers[0]() }\n"), nil)

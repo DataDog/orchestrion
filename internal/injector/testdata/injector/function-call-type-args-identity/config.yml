@@ -19,7 +19,6 @@ code: |-
   func Clone[T any](v T) T { return v }
 
   func Use(xs []int) []int {
-    var _ func(int) int
     _ = Clone[int](1)
     return slices.Clone[[]int](xs)
   }

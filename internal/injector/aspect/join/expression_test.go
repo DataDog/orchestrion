@@ -536,7 +536,7 @@ func Use() int {
 		},
 		{
 			name:   "pointer to array of functions indexed call",
-			symbol: "Handlers",
+			symbol: "p",
 			src: `
 var handlers = [2]func() int{func() int { return 0 }}
 
