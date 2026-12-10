@@ -191,12 +191,11 @@ func TestAnchorNoProgressBreak(t *testing.T) {
 func TestFallbackRender(t *testing.T) {
 	dec, file, _ := wovenFile(t)
 	a := newTestAnnotator(t, dec, file)
-	a.seedBaseDirective()
 
 	out, err := a.fallbackRender()
 	require.NoError(t, err)
 	require.NotEmpty(t, out)
-	assert.Contains(t, string(out), "//line input.go:1:1", "the base directive must be present")
+	assert.Equal(t, 1, bytes.Count(out, []byte("//line input.go:1\n")), "fallback must add its own base directive")
 	assertOriginalLines(t, out)
 }
 
@@ -212,7 +211,7 @@ func TestDegradedOutput(t *testing.T) {
 	out, err := a.degradedOutput(assert.AnError, &log)
 	require.NoError(t, err)
 	require.NotEmpty(t, out)
-	assert.Contains(t, string(out), "//line input.go:1:1", "the fallback annotation must be used")
+	assert.Contains(t, string(out), "//line input.go:1", "the fallback annotation must be used")
 	assertOriginalLines(t, out)
 }
 
@@ -222,6 +221,13 @@ func TestDegradedOutput(t *testing.T) {
 // The failure is forced by poisoning the post-processing of the second render, which makes the
 // re-parse of the printed bytes fail exactly the way an unforeseeable layout change would.
 func TestFormatFileVerificationFailureKeepsFallbackOutput(t *testing.T) {
+	cleanDec, cleanFile, _ := wovenFile(t)
+	canonicalizer := canonicalizationVisitor{}
+	dst.Walk(&canonicalizer, cleanFile)
+	clean := newTestAnnotator(t, cleanDec, cleanFile)
+	want, err := clean.fallbackRender()
+	require.NoError(t, err)
+
 	dec, file, _ := wovenFile(t)
 
 	renders := 0
@@ -235,6 +241,7 @@ func TestFormatFileVerificationFailureKeepsFallbackOutput(t *testing.T) {
 		PostProcess: func(src []byte) []byte {
 			renders++
 			if renders == 2 {
+				assert.Contains(t, string(src), "<generated>", "pass 1 must have placed anchors")
 				// The second render's bytes must fail to re-parse.
 				return []byte("this is not go source code")
 			}
@@ -245,5 +252,59 @@ func TestFormatFileVerificationFailureKeepsFallbackOutput(t *testing.T) {
 	require.NotEmpty(t, out)
 	assert.GreaterOrEqual(t, renders, 2, "the loop must have rendered at least twice")
 	assert.NotContains(t, string(out), "this is not go source code", "the poisoned bytes must not be returned")
+	assert.Equal(t, string(want), string(out), "fallback must not contain partial pass anchors")
 	assertOriginalLines(t, out)
+}
+
+func TestDegradedOutputRestoresDecorationSlots(t *testing.T) {
+	fixture := func() (*annotator, []anchorNeed) {
+		dec, file, _ := wovenFile(t)
+		fn := file.Decls[0].(*dst.FuncDecl)
+		call := fn.Body.List[len(fn.Body.List)-1].(*dst.ExprStmt).X.(*dst.CallExpr)
+		assign := &dst.AssignStmt{
+			Lhs: []dst.Expr{dst.NewIdent("x")}, Tok: token.DEFINE,
+			Rhs: []dst.Expr{&dst.BasicLit{Kind: token.INT, Value: "1"}},
+		}
+		fn.Body.List = append([]dst.Stmt{assign}, fn.Body.List...)
+		empty := &dst.FuncDecl{
+			Name: dst.NewIdent("empty"), Type: &dst.FuncType{Params: &dst.FieldList{}},
+			Body: &dst.BlockStmt{},
+		}
+		file.Decls = append(file.Decls, empty)
+		file.Decs.Start.Append("// original file comment")
+		fn.Decs.Before = dst.None
+		fn.Decs.Start.Append("// original function comment")
+		call.Decs.Fun.Append("/* original function expression comment */")
+		assign.Lhs[0].Decorations().End.Append("/* original operand comment */")
+		fn.Body.List[len(fn.Body.List)-1].Decorations().End.Append("/* original statement comment */")
+		empty.Body.Decs.Lbrace.Append("/* original empty body comment */")
+		return newTestAnnotator(t, dec, file), []anchorNeed{
+			{dst: fn, token: anchorPos},
+			{dst: call, token: anchorLparen},
+			{dst: assign, token: anchorTokPos},
+			{dst: fn, token: anchorRbrace},
+			{dst: empty, token: anchorRbrace},
+		}
+	}
+	clean, _ := fixture()
+	want, err := clean.fallbackRender()
+	require.NoError(t, err)
+
+	a, needs := fixture()
+	a.seedBaseDirective()
+	for _, line := range []int{90, 91} {
+		for _, need := range needs {
+			pos := token.Position{Filename: "input.go", Line: line}
+			if need.token == anchorPos {
+				need.expected = pos
+				a.anchor([]anchorNeed{need}, false)
+			} else {
+				a.placeInlineAnchor(need, pos)
+			}
+		}
+	}
+	log := zerolog.Nop()
+	out, err := a.degradedOutput(assert.AnError, &log)
+	require.NoError(t, err)
+	assert.Equal(t, string(want), string(out))
 }
