@@ -94,7 +94,7 @@ func TestWriterIncompleteEntry(t *testing.T) {
 	_, err := io.WriteString(wr, "ab")
 	require.NoError(t, err)
 	written := buf.Len()
-	assert.ErrorIs(t, wr.WriteHeader(&Header{Name: "second", Mode: 0o644, Size: 1}), ErrEntryIncomplete)
+	require.ErrorIs(t, wr.WriteHeader(&Header{Name: "second", Mode: 0o644, Size: 1}), ErrEntryIncomplete)
 	assert.Equal(t, written, buf.Len(), "no header must be written inside the previous entry")
 
 	// The previous entry can still be completed.
@@ -149,7 +149,7 @@ func TestReaderInvalidInput(t *testing.T) {
 			} {
 				t.Run(kind, func(t *testing.T) {
 					_, err := readAll(t, open())
-					assert.ErrorIs(t, err, tc.err, "reading entries")
+					require.ErrorIs(t, err, tc.err, "reading entries")
 					assert.ErrorIs(t, skipAll(open()), tc.err, "skipping entries")
 				})
 			}
