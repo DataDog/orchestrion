@@ -1,0 +1,25 @@
+//line input.go:1:1
+package test
+
+import (
+  "errors"
+
+//line <generated>:1
+  __orchestrion_fmt "fmt"
+)
+
+// Matches the error return, in a package that does not import "context".
+//line input.go:6
+func onlyError() error {
+//line <generated>:1
+  {
+    __orchestrion_fmt.Println("onlyError")
+  }
+//line input.go:7
+  return errors.New("boom")
+}
+
+// Matches neither
+func noMatch() string {
+  return ""
+}

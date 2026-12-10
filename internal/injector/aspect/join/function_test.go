@@ -334,6 +334,64 @@ func TestSignatureContainsHash(t *testing.T) {
 	assert.NotEqual(t, fp1, fp3, "Hash() gave same result for different signatures")
 }
 
+func TestSignatureContainsPackageMayMatch(t *testing.T) {
+	ctxType := typed.MustTypeName("context.Context")
+	reqType := typed.MustTypeName("*net/http.Request")
+	errType := typed.MustTypeName("error")
+
+	tests := []struct {
+		name    string
+		args    []typed.TypeName
+		ret     []typed.TypeName
+		imports []string
+		want    may.MatchType
+	}{
+		{
+			name:    "one of the listed packages is imported",
+			args:    []typed.TypeName{ctxType, reqType},
+			imports: []string{"context"},
+			want:    may.Match,
+		},
+		{
+			name:    "the other listed package is imported",
+			args:    []typed.TypeName{ctxType, reqType},
+			imports: []string{"net/http"},
+			want:    may.Match,
+		},
+		{
+			name: "no listed package is imported",
+			args: []typed.TypeName{ctxType, reqType},
+			want: may.NeverMatch,
+		},
+		{
+			name: "a builtin type may still match",
+			args: []typed.TypeName{ctxType},
+			ret:  []typed.TypeName{errType},
+			want: may.Unknown,
+		},
+		{
+			name:    "a listed result package is imported",
+			args:    []typed.TypeName{ctxType},
+			ret:     []typed.TypeName{reqType},
+			imports: []string{"net/http"},
+			want:    may.Match,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := &may.PackageContext{ImportPath: "example.com/pkg", ImportMap: make(map[string]string)}
+			for _, path := range tt.imports {
+				ctx.ImportMap[path] = ""
+			}
+			jp := Function(SignatureContains(tt.args, tt.ret))
+			assert.Equal(t, tt.want, jp.PackageMayMatch(ctx))
+			// A match only proves that one of the listed types is present.
+			assert.Empty(t, jp.ImpliesImported())
+		})
+	}
+}
+
 func TestUnmarshalYAMLReceiver(t *testing.T) {
 	tests := []struct {
 		name    string
