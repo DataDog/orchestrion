@@ -20,9 +20,9 @@ import (
 	"github.com/DataDog/orchestrion/internal/jobserver/client"
 	"github.com/DataDog/orchestrion/internal/jobserver/nbt"
 	"github.com/DataDog/orchestrion/internal/jobserver/pkgs"
+	goarchive "github.com/DataDog/orchestrion/internal/toolexec/archive"
 	"github.com/DataDog/orchestrion/internal/toolexec/aspect/linkdeps"
 	"github.com/DataDog/orchestrion/internal/toolexec/importcfg"
-	"github.com/blakesmith/ar"
 	"github.com/rs/zerolog"
 )
 
@@ -193,8 +193,8 @@ func (cmd *CompileCommand) attachLinkDeps(ctx gocontext.Context) (err error) {
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
 
-	wr := ar.NewWriter(file)
-	if err := wr.WriteHeader(&ar.Header{Name: linkdeps.Filename, Mode: 0o644, Size: int64(buf.Len())}); err != nil {
+	wr := goarchive.NewWriter(file)
+	if err := wr.WriteHeader(&goarchive.Header{Name: linkdeps.Filename, Mode: 0o644, Size: int64(buf.Len())}); err != nil {
 		return fmt.Errorf("writing header: %w", err)
 	}
 	if _, err := wr.Write(buf.Bytes()); err != nil {
