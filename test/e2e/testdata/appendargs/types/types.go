@@ -9,13 +9,13 @@ package types
 
 import "example.com/appendargs/lib"
 
-// Generic is T02: the caller is generic, and the configured type is its
+// Generic checks the caller is generic, and the configured type is its
 // in-scope type parameter T; the injected value is a T-typed argument.
 func Generic[T any](vals []T, extra T) {
 	lib.GenericSink(vals...)
 }
 
-// TypeParamSlice is T08: the spread argument is a type-parameter slice
+// TypeParamSlice checks the spread argument is a type-parameter slice
 // S (~[]E), and the configured type is E.
 func TypeParamSlice[S ~[]E, E any](xs S, extra E) {
 	lib.GenericSinkE(xs...)

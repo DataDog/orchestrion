@@ -6,6 +6,7 @@
 package order
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func waitForCalls(t *testing.T, n int) {
 	}
 }
 
-// TestOrderSpreadOnce is E01: the spread expression runs once before the
+// TestOrderSpreadOnce checks the spread expression runs once before the
 // injected call, and the callee sees the original element.
 func TestOrderSpreadOnce(t *testing.T) {
 	lib.Record.Reset()
@@ -35,7 +36,7 @@ func TestOrderSpreadOnce(t *testing.T) {
 	check.LastNames(t, "x", "traced")
 }
 
-// TestOrderInjectedValues is E03: every injected expression runs once, in
+// TestOrderInjectedValues checks every injected expression runs once, in
 // template order, after the source snapshot.
 func TestOrderInjectedValues(t *testing.T) {
 	lib.Record.Reset()
@@ -47,7 +48,7 @@ func TestOrderInjectedValues(t *testing.T) {
 	check.LastNames(t, "x", "one", "two", "three")
 }
 
-// TestOrderCopyBeforeMutation is E02: the clone completes before the injected
+// TestOrderCopyBeforeMutation checks the clone completes before the injected
 // expression mutates the source, so the callee sees the pre-mutation element.
 // The source mutation itself remains visible afterwards.
 func TestOrderCopyBeforeMutation(t *testing.T) {
@@ -60,7 +61,7 @@ func TestOrderCopyBeforeMutation(t *testing.T) {
 	}
 }
 
-// TestOrderFunctionReceiverAndFixed is E04: the fixed argument, then the spread
+// TestOrderFunctionReceiverAndFixed checks the fixed argument, then the spread
 // expression, and the receiver factory each run exactly once.
 func TestOrderFunctionReceiverAndFixed(t *testing.T) {
 	lib.Record.Reset()
@@ -74,7 +75,7 @@ func TestOrderFunctionReceiverAndFixed(t *testing.T) {
 	check.LastNames(t, "x", "traced")
 }
 
-// TestOrderSourcePanic is E05: the source panic is not swallowed, and neither
+// TestOrderSourcePanic checks the source panic is not swallowed, and neither
 // the injected expression nor the callee runs.
 func TestOrderSourcePanic(t *testing.T) {
 	lib.Record.Reset()
@@ -84,7 +85,7 @@ func TestOrderSourcePanic(t *testing.T) {
 	check.CallCount(t, 0)
 }
 
-// TestOrderInjectedPanic is E06: the first injected expression runs once, the
+// TestOrderInjectedPanic checks the first injected expression runs once, the
 // panicking one propagates, and the later injected expression and the callee
 // never run.
 func TestOrderInjectedPanic(t *testing.T) {
@@ -96,7 +97,7 @@ func TestOrderInjectedPanic(t *testing.T) {
 	check.CallCount(t, 0)
 }
 
-// TestOrderDeferGo is E07: deferred and goroutine calls see the statement-time
+// TestOrderDeferGo checks deferred and goroutine calls see the statement-time
 // snapshot and the statement-time injected values.
 func TestOrderDeferGo(t *testing.T) {
 	lib.Record.Reset()
@@ -107,17 +108,10 @@ func TestOrderDeferGo(t *testing.T) {
 	if len(calls) != 2 {
 		t.Fatalf("recorded %v", calls)
 	}
-	for _, got := range calls {
-		if len(got) == 0 || got[0] != "x" {
-			t.Fatalf("statement-time snapshot lost: %v", got)
-		}
-		if got[len(got)-1] != "traced" && got[len(got)-1] != "three" {
-			t.Fatalf("statement-time injected values lost: %v", got)
-		}
-	}
-	// The deferred call gets its single injected value; the goroutine call gets
-	// its three, both evaluated at the statements.
-	if len(calls[0]) != 2 || len(calls[1]) != 4 {
-		t.Fatalf("recorded %v", calls)
+	wantDefer := []string{"x", "traced"}
+	wantGo := []string{"x", "one", "two", "three"}
+	if !(reflect.DeepEqual(calls[0], wantDefer) && reflect.DeepEqual(calls[1], wantGo) ||
+		reflect.DeepEqual(calls[0], wantGo) && reflect.DeepEqual(calls[1], wantDefer)) {
+		t.Fatalf("recorded %v, want %v and %v in either order", calls, wantDefer, wantGo)
 	}
 }

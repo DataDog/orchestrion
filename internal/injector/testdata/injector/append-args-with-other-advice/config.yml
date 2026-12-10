@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# C14: append-args combined with replace-function, applied in this order. The
+# Append-args combined with replace-function, applied in this order. The
 # join point is a same-package sink so the replacement's package is declared by
 # the aspect rather than implied by the join point. Each value appears once
 # and the file imports slices exactly once.

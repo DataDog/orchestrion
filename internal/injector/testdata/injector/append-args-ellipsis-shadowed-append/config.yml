@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# H06: a local variable named append is in scope at the spread call; the
+# A local variable named append is in scope at the spread call; the
 # generated code must not call the caller's append.
 aspects:
   - join-point:

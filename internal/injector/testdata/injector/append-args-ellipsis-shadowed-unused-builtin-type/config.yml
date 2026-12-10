@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# H23: locals shadow any and bool, but the configured type comes from another
+# Locals shadow any and bool, but the configured type comes from another
 # package. The rewrite must not emit an unneeded reference to the shadowed
 # builtin type names.
 aspects:

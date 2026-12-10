@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# C11: the same composition on a non-spread call. Direct arguments append in the
+# The same composition on a non-spread call. Direct arguments append in the
 # existing aspect order. The tuple variant of this shape lives in
 # call_test.go (A(TupleWithTwoAspects)) because the golden harness does not
 # accept advice errors.

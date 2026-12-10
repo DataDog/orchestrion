@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# T01: the spread argument is a defined slice type and, separately, a slice
+# The spread argument is a defined slice type and, separately, a slice
 # alias; the explicit []T helper instantiation must accept both.
 aspects:
   - join-point:

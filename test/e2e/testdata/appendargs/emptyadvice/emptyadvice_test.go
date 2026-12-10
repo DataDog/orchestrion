@@ -12,7 +12,7 @@ import (
 	"example.com/appendargs/lib"
 )
 
-// TestEmptyAdviceNil is Z01: a nil spread stays nil at the callee.
+// TestEmptyAdviceNil checks a nil spread stays nil at the callee.
 func TestEmptyAdviceNil(t *testing.T) {
 	lib.Record.Reset()
 	NilSpread()
@@ -20,7 +20,7 @@ func TestEmptyAdviceNil(t *testing.T) {
 	check.LastNames(t) // no elements
 }
 
-// TestEmptyAdviceEmpty is Z02: the caller's header and backing behavior are
+// TestEmptyAdviceEmpty checks the caller's header and backing behavior are
 // retained.
 func TestEmptyAdviceEmpty(t *testing.T) {
 	lib.Record.Reset()
@@ -31,7 +31,7 @@ func TestEmptyAdviceEmpty(t *testing.T) {
 	})
 }
 
-// TestEmptyAdviceDirect is Z03: non-spread calls stay untouched.
+// TestEmptyAdviceDirect checks non-spread calls stay untouched.
 func TestEmptyAdviceDirect(t *testing.T) {
 	lib.Record.Reset()
 	DirectZero()
@@ -42,7 +42,7 @@ func TestEmptyAdviceDirect(t *testing.T) {
 	check.LastNames(t, "x")
 }
 
-// TestEmptyAdviceTuple is Z04: a sole tuple call stays accepted.
+// TestEmptyAdviceTuple checks a sole tuple call stays accepted.
 func TestEmptyAdviceTuple(t *testing.T) {
 	lib.Record.Reset()
 	TupleSpread()
@@ -58,7 +58,7 @@ func TestEmptyAdviceControl(t *testing.T) {
 	check.LastNames(t, "x", "traced")
 }
 
-// TestEmptyAdviceIdentity is Z06: with spare capacity, the callee receives the
+// TestEmptyAdviceIdentity checks with spare capacity, the callee receives the
 // same data pointer, length, and capacity as the caller.
 func TestEmptyAdviceIdentity(t *testing.T) {
 	lib.Record.Reset()

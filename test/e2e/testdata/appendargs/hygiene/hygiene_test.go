@@ -12,7 +12,7 @@ import (
 	"example.com/appendargs/lib"
 )
 
-// TestHygieneGeneratedNames is H11: the locals that occupy the generated base
+// TestHygieneGeneratedNames checks the locals that occupy the generated base
 // names keep their values, and the woven call appends its value.
 func TestHygieneGeneratedNames(t *testing.T) {
 	lib.Record.Reset()
@@ -23,7 +23,7 @@ func TestHygieneGeneratedNames(t *testing.T) {
 	}
 }
 
-// TestHygienePackageScopeSibling is H24: the package-scope declarations of the
+// TestHygienePackageScopeSibling checks the package-scope declarations of the
 // sibling file stay intact through the weaving.
 func TestHygienePackageScopeSibling(t *testing.T) {
 	lib.Record.Reset()

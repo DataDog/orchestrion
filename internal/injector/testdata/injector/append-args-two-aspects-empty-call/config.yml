@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# C13: two non-empty aspects on an empty call. The first injects a
+# Two non-empty aspects on an empty call. The first injects a
 # call-expression value, and the second aspect must still append: the tuple
 # check resolves the type from type information, and a synthesized argument
 # has none, so the check fails open. Documented in call_test.go

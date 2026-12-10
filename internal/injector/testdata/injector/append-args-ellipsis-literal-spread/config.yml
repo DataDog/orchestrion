@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# S10: the spread argument is an untyped nil, an empty literal, or a populated
+# The spread argument is an untyped nil, an empty literal, or a populated
 # literal. Inference fails on the untyped nil, so this guards the explicit
 # [[]T] type argument; each callee must receive a non-nil result of the exact
 # length.

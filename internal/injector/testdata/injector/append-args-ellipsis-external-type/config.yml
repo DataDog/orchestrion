@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# T05: the configured type comes from another package; the []T type arguments of
+# The configured type comes from another package; the []T type arguments of
 # Clone and Concat and the literal element type must all qualify correctly.
 aspects:
   - join-point:

@@ -30,8 +30,8 @@ func appendArgsEnv() []string {
 }
 
 // runAppendArgsModule copies the given testdata module and runs one orchestrion
-// go command in it, returning the combined output.
-func runAppendArgsModule(t *testing.T, bin, module string, args ...string) (string, error) {
+// go command in it, returning the work directory and combined output.
+func runAppendArgsModule(t *testing.T, bin, module string, args ...string) (string, string, error) {
 	t.Helper()
 
 	workDir := e2e.CreateWorkDir(t, module)
@@ -47,24 +47,22 @@ func runAppendArgsModule(t *testing.T, bin, module string, args ...string) (stri
 	if writeErr := os.WriteFile(filepath.Join(workDir, "last-run.log"), output, 0o644); writeErr != nil {
 		t.Logf("failed to write run log: %v", writeErr)
 	}
-	return string(output), err
+	return workDir, string(output), err
 }
 
 // requireGoDirective asserts the module in the work tree still declares the
 // given go directive, so the run cannot silently upgrade the module's language.
-func requireGoDirective(t *testing.T, module, directive string) {
+func requireGoDirective(t *testing.T, workDir, directive string) {
 	t.Helper()
 
-	repoRoot, err := findRepoRootForAppendArgs()
-	require.NoError(t, err)
-	data, err := os.ReadFile(filepath.Join(repoRoot, "test", "e2e", "testdata", module, "go.mod"))
+	data, err := os.ReadFile(filepath.Join(workDir, "go.mod"))
 	require.NoError(t, err)
 	if !strings.Contains(string(data), "go "+directive) {
-		t.Fatalf("the %s module must declare go %s", module, directive)
+		t.Fatalf("the %s module must declare go %s", workDir, directive)
 	}
 }
 
-// TestAppendArgs covers the runtime rows of the #949 matrix: capture,
+// TestAppendArgs covers runtime behavior: capture,
 // hygiene, slice behavior, evaluation order, call forms, composition,
 // zero-template no-ops, generics, tuple rejection, and language versions.
 // The behavior assertions live in the fixture packages themselves; this test
@@ -95,24 +93,24 @@ func TestAppendArgs(t *testing.T) {
 	}
 	for _, p := range packages {
 		t.Run(p.name, func(t *testing.T) {
-			output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs", "test", "-count=1", p.pkg)
+			workDir, output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs", "test", "-count=1", p.pkg)
 			require.NoError(t, err, "woven package tests failed:\n%s", output)
-			requireGoDirective(t, "appendargs", "1.26.0")
+			requireGoDirective(t, workDir, "1.26.0")
 		})
 	}
 
-	// S08: the concurrent row must run the woven package under the race
+	// The concurrent row must run the woven package under the race
 	// detector itself.
 	t.Run("Slices/Concurrent", func(t *testing.T) {
-		output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs",
+		_, output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs",
 			"test", "-race", "-count=1", "-run", "^TestSlicesConcurrent$", "./slices/")
 		require.NoError(t, err, "woven concurrent test failed under -race:\n%s", output)
 	})
 
-	// C05: the woven build of the sole-tuple call fails with the append-args
+	// The woven build of the sole-tuple call fails with the append-args
 	// advice error naming the call, the restriction, and the value count.
 	t.Run("Calls/TupleDiagnostic", func(t *testing.T) {
-		output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs", "build", "./tuple/")
+		_, output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs", "build", "./tuple/")
 		require.Error(t, err, "the woven tuple build must fail instead of emitting invalid Go")
 		for _, want := range []string{"append-arguments", "2 values", "TupleSink"} {
 			if !strings.Contains(output, want) {
@@ -121,7 +119,7 @@ func TestAppendArgs(t *testing.T) {
 		}
 	})
 
-	// V08: no fixture package of the main module imports slices itself; the
+	// No fixture package of the main module imports slices itself; the
 	// generated import resolves through the toolexec import configuration,
 	// which the package runs above exercised.
 	t.Run("Language/NoDirectSlicesImport", func(t *testing.T) {
@@ -129,7 +127,7 @@ func TestAppendArgs(t *testing.T) {
 			"no fixture source of the module may import slices directly")
 	})
 
-	// V01, V05: a go 1.17 module. The woven app package uses explicit generic
+	// A go 1.17 module. The woven app package uses explicit generic
 	// instantiation, which the compiler rejects at the go1.17 language level, so
 	// its successful compilation is the proof that the minimum-language
 	// propagation reached the compiler: `go build -x` cannot show the flag,
@@ -137,51 +135,41 @@ func TestAppendArgs(t *testing.T) {
 	// The noop package stays at the module's own language, because the no-op
 	// advice requests nothing.
 	t.Run("Language/Go117", func(t *testing.T) {
-		output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go117",
+		workDir, output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go117",
 			"test", "-count=1", "./app/", "./noop/")
 		require.NoError(t, err, "woven go1.17 module tests failed:\n%s", output)
-		requireGoDirective(t, "appendargs-go117", "1.17")
+		requireGoDirective(t, workDir, "1.17")
 	})
 
-	// V02: go 1.18 and go 1.20 modules.
+	// Go 1.18 and go 1.20 modules.
 	t.Run("Language/Go118", func(t *testing.T) {
-		output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go118",
+		workDir, output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go118",
 			"test", "-count=1", "./app/")
 		require.NoError(t, err, "woven go1.18 module test failed:\n%s", output)
-		requireGoDirective(t, "appendargs-go118", "1.18")
+		requireGoDirective(t, workDir, "1.18")
 	})
 	t.Run("Language/Go120", func(t *testing.T) {
-		output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go120",
+		workDir, output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go120",
 			"test", "-count=1", "./app/")
 		require.NoError(t, err, "woven go1.20 module test failed:\n%s", output)
-		requireGoDirective(t, "appendargs-go120", "1.20")
+		requireGoDirective(t, workDir, "1.20")
 	})
 
-	// V03: go 1.21 and go 1.22 modules.
+	// Go 1.21 and go 1.22 modules.
 	t.Run("Language/Go121", func(t *testing.T) {
-		output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go121",
+		workDir, output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go121",
 			"test", "-count=1", "./app/", "./loopvar/")
 		require.NoError(t, err, "woven go1.21 module tests failed:\n%s", output)
-		requireGoDirective(t, "appendargs-go121", "1.21")
+		requireGoDirective(t, workDir, "1.21")
 	})
 	t.Run("Language/Go122", func(t *testing.T) {
-		output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go122",
+		workDir, output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go122",
 			"test", "-count=1", "./app/")
 		require.NoError(t, err, "woven go1.22 module test failed:\n%s", output)
-		requireGoDirective(t, "appendargs-go122", "1.22")
+		requireGoDirective(t, workDir, "1.22")
 	})
 
-	// V06: under the go1.21 module language, the loop variable addresses stay
-	// equal after weaving; the go121 run above contains this assertion in the
-	// fixture package, and this subtest names the row for the matrix.
-	t.Run("Language/LoopVarGo121", func(t *testing.T) {
-		output, err := runAppendArgsModule(t, orchestrionBin, "testdata/appendargs-go121",
-			"test", "-count=1", "-run", "^TestLoopVarGo121$", "./loopvar/")
-		require.NoError(t, err, "loop-variable semantics changed through weaving:\n%s", output)
-		requireGoDirective(t, "appendargs-go121", "1.21")
-	})
-
-	// H15: the name-matrix property module.
+	// The name-matrix property module.
 	t.Run("Hygiene/NameMatrix", func(t *testing.T) {
 		testAppendArgsNameMatrix(t, orchestrionBin)
 	})

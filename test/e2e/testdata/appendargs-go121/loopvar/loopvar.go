@@ -3,8 +3,8 @@
 // This product includes software developed at Datadog (https://www.datadoghq.com/).
 // Copyright 2023-present Datadog, Inc.
 
-// Package loopvar guards the language version request of the spread rewrite
-// (V06): under the go1.21 language, the addresses collected from a classic
+// Package loopvar guards the language version request of the spread rewrite.
+// Under the go1.21 language, the addresses collected from a classic
 // three-clause for loop are all equal. If the rewrite requested go1.22, the
 // compiler would switch to per-iteration loop variables and they would differ.
 package loopvar

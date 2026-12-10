@@ -27,30 +27,30 @@ func tag() string {
 	return "fixed"
 }
 
-// SpreadOnce is E01: the source expression runs exactly once.
+// SpreadOnce checks the source expression runs exactly once.
 func SpreadOnce() {
 	lib.Sink(source()...)
 }
 
-// InjectedValues is E03: the three injected expressions each run once, in
+// InjectedValues checks the three injected expressions each run once, in
 // template order, after the source snapshot.
 func InjectedValues(xs []lib.Option) {
 	lib.Sink3(source()...)
 }
 
-// CopyBeforeMutation is E02: the injected expression mutates element zero of
+// CopyBeforeMutation checks the injected expression mutates element zero of
 // the caller's slice; the callee must see the pre-mutation element.
 func CopyBeforeMutation(xs []lib.Option) {
 	lib.MutSink(xs...)
 }
 
-// FixedAndSpread is E04 (matched forms): the fixed argument, then the spread
+// FixedAndSpread checks the fixed argument, then the spread
 // expression, run once each.
 func FixedAndSpread() {
 	lib.SinkFixed(tag(), source()...)
 }
 
-// ReceiverFactory is E04 (matched forms): the receiver factory runs once.
+// ReceiverFactory checks the receiver factory runs once.
 func ReceiverFactory(opts []lib.Option) {
 	lib.NewServer().Serve(opts...)
 }
@@ -61,7 +61,7 @@ func panickingSource() []lib.Option {
 	panic("source panic")
 }
 
-// SourcePanic is E05.
+// SourcePanic recovers a panic from the spread source expression.
 func SourcePanic() {
 	defer func() {
 		if r := recover(); r != nil {
@@ -71,7 +71,7 @@ func SourcePanic() {
 	lib.PanicSink(panickingSource()...)
 }
 
-// InjectedPanic is E06: the first injected expression runs, the second panics,
+// InjectedPanic checks the first injected expression runs, the second panics,
 // and the third and the callee never run.
 func InjectedPanic(xs []lib.Option) {
 	defer func() {
@@ -82,7 +82,7 @@ func InjectedPanic(xs []lib.Option) {
 	lib.PanicInjSink(source()...)
 }
 
-// DeferGo is E07: the deferred call and the goroutine call both see the
+// DeferGo checks the deferred call and the goroutine call both see the
 // statement-time snapshot of xs and the statement-time injected values, even
 // though the caller mutates xs after the statements. The tests poll the record
 // for the goroutine's result.

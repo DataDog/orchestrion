@@ -12,14 +12,14 @@ import (
 	"example.com/appendargs/lib"
 )
 
-// TestCallsZero is C01.
+// TestCallsZero checks a call with no original arguments.
 func TestCallsZero(t *testing.T) {
 	lib.Record.Reset()
 	Zero()
 	check.LastNames(t, "traced")
 }
 
-// TestCallsOne is C02: one original argument, plain and one-result call.
+// TestCallsOne checks one original argument, plain and one-result call.
 func TestCallsOne(t *testing.T) {
 	lib.Record.Reset()
 	One(lib.Named("x"))
@@ -30,14 +30,14 @@ func TestCallsOne(t *testing.T) {
 	check.LastNames(t, "y", "traced")
 }
 
-// TestCallsMany is C03.
+// TestCallsMany checks a call with three original arguments.
 func TestCallsMany(t *testing.T) {
 	lib.Record.Reset()
 	Many(lib.Named("x"), lib.Named("y"), lib.Named("z"))
 	check.LastNames(t, "x", "y", "z", "traced")
 }
 
-// TestCallsFixedAndSpread is C04: fixed arguments are preserved and only the
+// TestCallsFixedAndSpread checks fixed arguments are preserved and only the
 // spread argument is transformed.
 func TestCallsFixedAndSpread(t *testing.T) {
 	lib.Record.Reset()
@@ -50,7 +50,7 @@ func TestCallsFixedAndSpread(t *testing.T) {
 	check.LastNames(t, "x", "traced")
 }
 
-// TestCallsMethod is C08: value and pointer receiver calls with caller opts and
+// TestCallsMethod checks value and pointer receiver calls with caller opts and
 // append names, and a receiver factory that runs once.
 func TestCallsMethod(t *testing.T) {
 	lib.Record.Reset()
@@ -67,7 +67,7 @@ func TestCallsMethod(t *testing.T) {
 	check.LastNames(t, "x", "traced")
 }
 
-// TestCallsFunctionValue is C09: the call through the function value is
+// TestCallsFunctionValue checks the call through the function value is
 // selected by the syntactic join point and transformed like any other.
 func TestCallsFunctionValue(t *testing.T) {
 	lib.Record.Reset()
@@ -75,7 +75,7 @@ func TestCallsFunctionValue(t *testing.T) {
 	check.LastNames(t, "x", "traced")
 }
 
-// TestCallsPackageInit is E08: the package initializer's woven call recorded
+// TestCallsPackageInit checks the package initializer's woven call recorded
 // the package variables plus the injected value read from another package,
 // and the initializer result is correct.
 func TestCallsPackageInit(t *testing.T) {

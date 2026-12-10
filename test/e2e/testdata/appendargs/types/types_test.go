@@ -41,7 +41,7 @@ func wantNames(t *testing.T, got []string, want ...string) {
 	}
 }
 
-// TestTypesGeneric is T02: the explicit []T instantiation preserves the actual
+// TestTypesGeneric checks the explicit []T instantiation preserves the actual
 // type parameter, and the advice applies to the inferred generic call.
 func TestTypesGeneric(t *testing.T) {
 	lib.Record.Reset()
@@ -56,7 +56,7 @@ func TestTypesGeneric(t *testing.T) {
 	}
 }
 
-// TestTypesTypeParamSlice is T08: a type-parameter slice converts to []E for
+// TestTypesTypeParamSlice checks a type-parameter slice converts to []E for
 // the helpers, and the actual element type is preserved.
 func TestTypesTypeParamSlice(t *testing.T) {
 	lib.Record.Reset()

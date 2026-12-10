@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# T08: the spread argument is a type-parameter slice S (~[]E) and the configured
+# The spread argument is a type-parameter slice S (~[]E) and the configured
 # type is E; the slice converts to []E for the explicitly instantiated helpers.
 aspects:
   - join-point:

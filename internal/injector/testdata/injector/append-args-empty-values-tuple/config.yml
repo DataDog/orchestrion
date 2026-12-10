@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# Z04: zero value templates on a call whose sole argument is a multi-value call.
+# Zero value templates on a call whose sole argument is a multi-value call.
 # Advice is a true no-op, and the tuple call stays accepted by the compiler. The
 # positive control proves the file weaves: the same advice with one template is
 # live on the control callee, and only the control call changes.

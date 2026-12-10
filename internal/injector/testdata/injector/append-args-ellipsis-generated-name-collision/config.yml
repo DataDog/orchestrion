@@ -1,6 +1,6 @@
 %YAML 1.1
 ---
-# H11: locals occupy the generated base names of the slices and type-package
+# Locals occupy the generated base names of the slices and type-package
 # imports; the planner must select suffixed aliases for all of them and the
 # caller values must stay intact.
 aspects:

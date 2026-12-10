@@ -12,7 +12,7 @@ import (
 	"example.com/appendargs/lib"
 )
 
-// TestCaptureParameter is H04: the injected value reads the caller's opts
+// TestCaptureParameter checks the injected value reads the caller's opts
 // parameter, not a generated binding or the spread slice.
 func TestCaptureParameter(t *testing.T) {
 	lib.Record.Reset()
@@ -20,7 +20,7 @@ func TestCaptureParameter(t *testing.T) {
 	check.LastNames(t, "x", "user-value")
 }
 
-// TestCaptureLocalBlock is H05: the injected value reads the innermost caller
+// TestCaptureLocalBlock checks the injected value reads the innermost caller
 // binding named opts.
 func TestCaptureLocalBlock(t *testing.T) {
 	lib.Record.Reset()

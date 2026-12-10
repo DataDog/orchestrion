@@ -23,5 +23,5 @@ func GeneratedNames(args []lib.Option) (int, int) {
 // SiblingValues exposes the package-scope declarations from sibling.go, so the
 // tests can assert the caller values stay intact.
 func SiblingValues() (int, int, int, int, int) {
-	return slicesVar, optsVar, genSlices, genLib, appendVar
+	return slices, opts, __orchestrion_slices, __orchestrion_lib, append
 }

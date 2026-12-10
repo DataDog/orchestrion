@@ -12,7 +12,7 @@ import (
 	"example.com/appendargs/lib"
 )
 
-// TestCompositionTwoAspects is C10: the original source runs once, the inner
+// TestCompositionTwoAspects checks the original source runs once, the inner
 // snapshot completes before the first aspect's value, the outer snapshot
 // before the second value, and each value appears once.
 func TestCompositionTwoAspects(t *testing.T) {
@@ -27,7 +27,7 @@ func TestCompositionTwoAspects(t *testing.T) {
 	}
 }
 
-// TestCompositionEmptyAspect is C12: the empty aspect leaves the call, its
+// TestCompositionEmptyAspect checks the empty aspect leaves the call, its
 // imports, and its ordering alone; the non-empty aspect adds exactly one
 // value.
 func TestCompositionEmptyAspect(t *testing.T) {
@@ -36,7 +36,7 @@ func TestCompositionEmptyAspect(t *testing.T) {
 	check.LastNames(t, "x", "traced")
 }
 
-// TestCompositionOtherAdvice is C14: each value appears once through the
+// TestCompositionOtherAdvice checks each value appears once through the
 // replace-function combination, in both advice orders.
 func TestCompositionOtherAdvice(t *testing.T) {
 	lib.Record.Reset()
@@ -54,7 +54,7 @@ func TestCompositionOtherAdvice(t *testing.T) {
 	}
 }
 
-// TestCompositionWrapped is C14: append-args combined with wrap-expression
+// TestCompositionWrapped checks append-args combined with wrap-expression
 // keeps every value exactly once. With the wrap first, ReplaceNode moves the
 // advised node, so the value lands in the wrapper's variadic tail: the sink
 // sees the original values and the wrapper sees the originals plus the value.
