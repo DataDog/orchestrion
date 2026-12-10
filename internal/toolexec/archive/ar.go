@@ -31,6 +31,9 @@ var (
 	// ErrWriteTooLong is returned when more data is written to an entry than
 	// its header declared.
 	ErrWriteTooLong = errors.New("ar: write too long")
+	// ErrEntryIncomplete is returned when a new entry is started before all
+	// the data declared by the previous header was written.
+	ErrEntryIncomplete = errors.New("ar: previous entry is incomplete")
 )
 
 // Header describes an entry of an ar archive. Only the fields used by the Go
@@ -50,6 +53,7 @@ type Reader struct {
 	started bool
 	remain  int64 // unread bytes of the current entry
 	pad     int64 // padding byte after the current entry
+	buf     [headerSize]byte
 }
 
 // NewReader returns a [Reader] reading the archive from r. The global header
@@ -63,14 +67,14 @@ func NewReader(r io.Reader) *Reader {
 func (rd *Reader) Next() (*Header, error) {
 	if !rd.started {
 		rd.started = true
-		var magic [len(globalHeader)]byte
-		if _, err := io.ReadFull(rd.r, magic[:]); err != nil {
+		magic := rd.buf[:len(globalHeader)]
+		if _, err := io.ReadFull(rd.r, magic); err != nil {
 			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 				return nil, ErrNotArchive
 			}
 			return nil, err
 		}
-		if string(magic[:]) != globalHeader {
+		if string(magic) != globalHeader {
 			return nil, ErrNotArchive
 		}
 	}
@@ -80,14 +84,13 @@ func (rd *Reader) Next() (*Header, error) {
 	}
 	rd.remain, rd.pad = 0, 0
 
-	var buf [headerSize]byte
-	if _, err := io.ReadFull(rd.r, buf[:]); err != nil {
+	if _, err := io.ReadFull(rd.r, rd.buf[:]); err != nil {
 		if errors.Is(err, io.ErrUnexpectedEOF) {
 			return nil, fmt.Errorf("%w: truncated header", ErrInvalidHeader)
 		}
 		return nil, err
 	}
-	hdr, err := parseHeader(buf[:])
+	hdr, err := parseHeader(rd.buf[:])
 	if err != nil {
 		return nil, err
 	}
@@ -118,8 +121,12 @@ func (rd *Reader) skip(n int64) error {
 		return nil
 	}
 	if seeker, ok := rd.r.(io.Seeker); ok {
-		_, err := seeker.Seek(n, io.SeekCurrent)
-		return err
+		// Seeking past the end of a file succeeds, so read the last skipped
+		// byte to detect a truncated entry.
+		if _, err := seeker.Seek(n-1, io.SeekCurrent); err != nil {
+			return err
+		}
+		n = 1
 	}
 	if _, err := io.CopyN(io.Discard, rd.r, n); err != nil {
 		if errors.Is(err, io.EOF) {
@@ -177,6 +184,9 @@ func (wr *Writer) WriteGlobalHeader() error {
 // WriteHeader writes the header of a new entry. Exactly hdr.Size bytes must
 // then be written with [Writer.Write].
 func (wr *Writer) WriteHeader(hdr *Header) error {
+	if wr.remain > 0 {
+		return fmt.Errorf("%w: %d bytes missing", ErrEntryIncomplete, wr.remain)
+	}
 	if len(hdr.Name) == 0 || len(hdr.Name) > 16 || strings.ContainsAny(hdr.Name, " \n") {
 		return fmt.Errorf("%w: invalid name %q", ErrInvalidHeader, hdr.Name)
 	}
@@ -192,7 +202,7 @@ func (wr *Writer) WriteHeader(hdr *Header) error {
 	}
 	wr.remain = hdr.Size
 	wr.pad = hdr.Size%2 == 1
-	return wr.finish()
+	return nil
 }
 
 // Write writes data for the current entry. Writing more than the size given to
