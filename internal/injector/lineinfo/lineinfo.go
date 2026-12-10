@@ -268,13 +268,6 @@ func (a *annotator) inspect(r rendered, all bool) ([]anchorNeed, error) {
 		return restoredParents
 	}
 
-	printedToDst := make(map[ast.Node]dst.Node, 64)
-	for _, pair := range pairs {
-		if node := r.restorer.Dst.Nodes[pair.restored]; node != nil {
-			printedToDst[pair.printed] = node
-		}
-	}
-
 	// The original classification of every printed node, inherited from the nearest classified
 	// ancestor for nodes the restorer synthesized without a dst identity (such as function types).
 	printedOriginal := make(map[ast.Node]bool, len(pairs))
@@ -320,8 +313,6 @@ func (a *annotator) inspect(r rendered, all bool) ([]anchorNeed, error) {
 				pair:            pair,
 				dstNode:         dstNode,
 				parents:         parents,
-				printedToDst:    printedToDst,
-				all:             all,
 				resolveOriginal: resolveOriginal,
 				delegatingChild: delegatingChild,
 			})
@@ -433,8 +424,8 @@ func (a *annotator) inspect(r rendered, all bool) ([]anchorNeed, error) {
 // original statements map to [generatedFilename] too. Signatures are the exception: the previous
 // writer left generated signature identifiers on the line they are printed on, they carry no line
 // information of their own, and no directive can be placed inside a signature without splitting
-// it. Function literal and declaration bodies are anchored through their enclosing function,
-// because a directive line before a body's opening brace would insert a semicolon.
+// it. Body blocks need inline directives because a directive line before the opening brace
+// would insert a semicolon after the header.
 func (a *annotator) generatedAnchorNeed(ctx genContext) *anchorNeed {
 	pair, dstNode, parents := ctx.pair, ctx.dstNode, ctx.parents
 	if inSignature(pair.printed, parents) {
@@ -455,38 +446,27 @@ func (a *annotator) generatedAnchorNeed(ctx genContext) *anchorNeed {
 		return nil
 	}
 
-	target := dstNode
+	inline := inlinePosition(pair.printed, parents)
 	if block, isBlock := pair.printed.(*ast.BlockStmt); isBlock && isBodyBlock(block, parents) {
-		// Anchor through the enclosing function or control statement: a directive line before the
-		// block's own opening brace would insert a semicolon after the header.
-		fn := parents[block]
-		if fn == nil || ctx.resolveOriginal(fn) {
-			return nil
-		}
-		if d, ok := ctx.printedToDst[fn]; ok && d != nil {
-			target = d
-		}
+		inline = true
 	}
 	return &anchorNeed{
-		dst:         target,
+		dst:         dstNode,
 		token:       anchorGenerated,
 		expected:    token.Position{Filename: a.genFilename, Line: 1},
 		printedLine: a.outFset.PositionFor(pair.printed.Pos(), false).Line,
 		printedPos:  pair.printed.Pos(),
 		drifted:     true,
-		inline:      inlinePosition(pair.printed, parents),
+		inline:      inline,
 	}
 }
 
 // genContext carries the state the generated-node gate needs: the aligned pair, its dst node,
-// the printed tree's parents and dst mappings, whether dense mode is on, and the original
-// classification resolver.
+// the printed tree's parents, and the original classification resolver.
 type genContext struct {
 	pair            alignedPair
 	dstNode         dst.Node
 	parents         map[ast.Node]ast.Node
-	printedToDst    map[ast.Node]dst.Node
-	all             bool
 	resolveOriginal func(ast.Node) bool
 	delegatingChild func(ast.Node) ast.Node
 }
@@ -1060,10 +1040,7 @@ func astParents(root ast.Node) map[ast.Node]ast.Node {
 	return parents
 }
 
-// startsAtOriginalToken reports whether the first token of a node belongs to original code: some
-// node in the chain of children the position delegates to is original. A generated wrapper
-// around an original operand then follows the operand's line, exactly as the previous writer let
-// it.
+// startsAtOriginalToken reports whether the deepest delegating child owns an original token.
 func startsAtOriginalToken(printed ast.Node, resolveOriginal func(ast.Node) bool, delegatingChild func(ast.Node) ast.Node) bool {
 	return resolveOriginal(firstTokenOwner(printed, delegatingChild))
 }
