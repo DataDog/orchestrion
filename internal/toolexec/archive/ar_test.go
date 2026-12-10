@@ -87,6 +87,22 @@ func TestWriterTooLong(t *testing.T) {
 	assert.ErrorIs(t, err, ErrWriteTooLong)
 }
 
+func TestWriterIncompleteEntry(t *testing.T) {
+	var buf bytes.Buffer
+	wr := NewWriter(&buf)
+	require.NoError(t, wr.WriteHeader(&Header{Name: "first", Mode: 0o644, Size: 3}))
+	_, err := io.WriteString(wr, "ab")
+	require.NoError(t, err)
+	written := buf.Len()
+	assert.ErrorIs(t, wr.WriteHeader(&Header{Name: "second", Mode: 0o644, Size: 1}), ErrEntryIncomplete)
+	assert.Equal(t, written, buf.Len(), "no header must be written inside the previous entry")
+
+	// The previous entry can still be completed.
+	_, err = io.WriteString(wr, "c")
+	require.NoError(t, err)
+	require.NoError(t, wr.WriteHeader(&Header{Name: "second", Mode: 0o644, Size: 1}))
+}
+
 func TestWriterInvalidHeader(t *testing.T) {
 	wr := NewWriter(io.Discard)
 	for _, hdr := range []Header{
@@ -119,9 +135,39 @@ func TestReaderInvalidInput(t *testing.T) {
 		"size beyond input": {header("entry", "9999999999", headerTrailer), io.ErrUnexpectedEOF},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := readAll(t, io.MultiReader(strings.NewReader(tc.input)))
-			assert.ErrorIs(t, err, tc.err)
+			file := filepath.Join(t.TempDir(), "input.a")
+			require.NoError(t, os.WriteFile(file, []byte(tc.input), 0o644))
+			for kind, open := range map[string]func() io.Reader{
+				"stream": func() io.Reader { return io.MultiReader(strings.NewReader(tc.input)) },
+				"seeker": func() io.Reader { return strings.NewReader(tc.input) },
+				"file": func() io.Reader {
+					f, err := os.Open(file)
+					require.NoError(t, err)
+					t.Cleanup(func() { f.Close() })
+					return f
+				},
+			} {
+				t.Run(kind, func(t *testing.T) {
+					_, err := readAll(t, open())
+					assert.ErrorIs(t, err, tc.err, "reading entries")
+					assert.ErrorIs(t, skipAll(open()), tc.err, "skipping entries")
+				})
+			}
 		})
+	}
+}
+
+// skipAll calls [Reader.Next] until the end of the archive without reading
+// the entries.
+func skipAll(r io.Reader) error {
+	rd := NewReader(r)
+	for {
+		if _, err := rd.Next(); err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
 	}
 }
 
