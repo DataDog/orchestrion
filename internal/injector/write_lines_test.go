@@ -1226,9 +1226,11 @@ func runLineInfoRow(t *testing.T, row lineInfoRow) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("failed to build the helper package: %v\n%s", err, out)
 		}
+		archiveBytes, err := os.ReadFile(archive)
+		require.NoError(t, err)
 		lookup = func(path string) (io.ReadCloser, error) {
 			if path == "dummy/test/module/lib" {
-				return os.Open(archive)
+				return io.NopCloser(bytes.NewReader(archiveBytes)), nil
 			}
 			return lookupPackageIn(tmp)(path)
 		}
