@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/format"
 	"go/importer"
 	"go/parser"
 	"go/token"
@@ -16,6 +17,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,6 +25,7 @@ import (
 	"github.com/DataDog/orchestrion/internal/injector/aspect"
 	"github.com/DataDog/orchestrion/internal/injector/parse"
 	"github.com/dave/dst"
+	"github.com/dave/dst/decorator"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -68,9 +71,10 @@ type oracleEntry struct {
 // bindingOracle maps (filename, line, column) of every original package reference to its intended
 // binding, as computed from an independent type check of the original sources.
 type bindingOracle struct {
-	entries       map[string]oracleEntry
-	importPaths   map[string]bool // paths imported by the original files (any of them)
-	originalFiles map[string]bool
+	localAppendExprs map[string]bool
+	entries          map[string]oracleEntry
+	importPaths      map[string]bool // paths imported by the original files (any of them)
+	originalFiles    map[string]bool
 }
 
 func oracleKey(filename string, pos token.Position) string {
@@ -85,9 +89,10 @@ func newBindingOracle(t *testing.T, files []string, lookup func(string) (io.Read
 	fset := token.NewFileSet()
 	astFiles := make([]*ast.File, 0, len(files))
 	oracle := &bindingOracle{
-		entries:       make(map[string]oracleEntry),
-		importPaths:   make(map[string]bool),
-		originalFiles: make(map[string]bool),
+		localAppendExprs: make(map[string]bool),
+		entries:          make(map[string]oracleEntry),
+		importPaths:      make(map[string]bool),
+		originalFiles:    make(map[string]bool),
 	}
 
 	for _, file := range files {
@@ -130,6 +135,14 @@ func newBindingOracle(t *testing.T, files []string, lookup func(string) (io.Read
 		filename := fset.Position(astFile.Pos()).Filename
 		ast.Inspect(astFile, func(node ast.Node) bool {
 			switch node := node.(type) {
+			case *ast.CallExpr:
+				if ident, ok := node.Fun.(*ast.Ident); ok && ident.Name == "append" {
+					if _, builtin := info.Uses[ident].(*types.Builtin); !builtin {
+						expr, err := renderExpr(node)
+						require.NoError(t, err)
+						oracle.localAppendExprs[expr] = true
+					}
+				}
 			case *ast.SelectorExpr:
 				ident, ok := node.X.(*ast.Ident)
 				if !ok {
@@ -168,6 +181,7 @@ func newBindingOracle(t *testing.T, files []string, lookup func(string) (io.Read
 // bindingEnv carries the inputs of the intended-binding invariant that are shared by all
 // captured files of a fixture.
 type bindingEnv struct {
+	mayEmitAppend   bool
 	oracle          *bindingOracle
 	declaredImports map[string]bool
 	importPath      string
@@ -196,6 +210,36 @@ func declaredImportPaths(aspects []*aspect.Aspect) map[string]bool {
 		}
 	}
 	return declared
+}
+
+func renderExpr(expr ast.Expr) (string, error) {
+	var buf strings.Builder
+	err := format.Node(&buf, token.NewFileSet(), expr)
+	return buf.String(), err
+}
+
+func aspectsMayEmitAppend(value any) bool {
+	switch value := value.(type) {
+	case map[string]any:
+		for key, value := range value {
+			if key == "append-args" {
+				return true
+			}
+			if template, ok := value.(string); key == "template" && ok && regexp.MustCompile(`\bappend\s*\(`).MatchString(template) {
+				return true
+			}
+			if aspectsMayEmitAppend(value) {
+				return true
+			}
+		}
+	case []any:
+		for _, value := range value {
+			if aspectsMayEmitAppend(value) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // captureIntendedRefs records the intended binding of every package reference of a modified file,
@@ -229,8 +273,21 @@ func captureIntendedRefs(env *bindingEnv, args captureArgs) ([]capturedRef, erro
 
 	refs := make([]capturedRef, 0, 16)
 	dst.Inspect(file, func(node dst.Node) bool {
-		if call, ok := node.(*dst.CallExpr); ok {
+		if call, ok := node.(*dst.CallExpr); ok && env.mayEmitAppend {
 			if ident, ok := call.Fun.(*dst.Ident); ok && ident.Name == "append" && ident.Path == "" && decoratorNodes[ident] == nil {
+				restoredCall, ok := restorerNodes[call].(*ast.CallExpr)
+				if !ok {
+					errs = append(errs, errors.New("no restored call for generated append"))
+					return true
+				}
+				expr, err := renderExpr(restoredCall)
+				if err != nil {
+					errs = append(errs, err)
+					return true
+				}
+				if env.oracle.localAppendExprs[expr] {
+					return true
+				}
 				if restored, ok := restorerNodes[ident].(*ast.Ident); ok {
 					refs = append(refs, capturedRef{kind: refBuiltin, ordinal: identOrder[restored], member: ident.Name})
 				} else {
@@ -512,32 +569,50 @@ func TestVerifyBindingsAppend(t *testing.T) {
 		name      string
 		body      string
 		generated bool
+		copied    bool
+		aspects   any
 		wantError bool
 	}{
 		{name: "source local", body: `append := func(s string) string { return s }; _ = append("x")`},
-		{name: "generated builtin", body: `_ = append([]int{}, 1)`, generated: true},
-		{name: "generated shadowed", body: `append := func(s string) string { return s }; _ = append("x")`, generated: true, wantError: true},
+		{name: "copied local", body: `append := func(s string) string { return s }; _ = append("x")`, copied: true},
+		{name: "copied local with append template", body: `append := func(s string) string { return s }; _ = append("x")`, copied: true, aspects: map[string]any{"template": `_ = append([]int{}, 1)`}},
+		{name: "generated builtin", body: `_ = append([]int{}, 1)`, generated: true, aspects: map[string]any{"append-args": nil}},
+		{name: "generated shadowed", body: `append := func(s string) string { return s }; _ = append("x")`, generated: true, aspects: map[string]any{"template": `_ = append("x")`}, wantError: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			filename := filepath.Join(t.TempDir(), "input.go")
 			code := "package test\nfunc f() { " + tc.body + " }\n"
-			require.NoError(t, os.WriteFile(filename, []byte(code), 0o600))
-			var refs []capturedRef
+			original := code
 			if tc.generated {
-				file, err := parser.ParseFile(token.NewFileSet(), filename, code, 0)
-				require.NoError(t, err)
-				ordinal, appendOrdinal := 0, 0
-				ast.Inspect(file, func(node ast.Node) bool {
-					if ident, ok := node.(*ast.Ident); ok {
-						if ident.Name == "append" {
-							appendOrdinal = ordinal
-						}
-						ordinal++
-					}
-					return true
-				})
-				refs = append(refs, capturedRef{kind: refBuiltin, ordinal: appendOrdinal, member: "append"})
+				original = "package test\n"
 			}
+			require.NoError(t, os.WriteFile(filename, []byte(original), 0o600))
+			oracle := newBindingOracle(t, []string{filename}, nil, "test")
+			fset := token.NewFileSet()
+			parsed, err := parser.ParseFile(fset, filename, code, 0)
+			require.NoError(t, err)
+			dec := decorator.NewDecorator(fset)
+			file, err := dec.DecorateFile(parsed)
+			require.NoError(t, err)
+			decorNodes := dec.Ast.Nodes
+			if tc.generated || tc.copied {
+				decorNodes = nil
+			}
+			restorer := decorator.NewRestorer()
+			restored, err := restorer.RestoreFile(file)
+			require.NoError(t, err)
+			env := bindingEnv{oracle: oracle, mayEmitAppend: aspectsMayEmitAppend(tc.aspects)}
+			refs, err := captureIntendedRefs(&env, captureArgs{
+				filename: filename, file: file, decorNodes: decorNodes,
+				resNodes: restorer.Ast.Nodes, restored: restored, fset: fset,
+			})
+			require.NoError(t, err)
+			if tc.generated {
+				require.Len(t, refs, 1, "generated append must be captured")
+			} else {
+				require.Empty(t, refs, "source and copied local append must not be captured")
+			}
+			require.NoError(t, os.WriteFile(filename, []byte(code), 0o600))
 			errs := verifyBindings([]string{filename}, map[string][]capturedRef{filename: refs}, nil, "test")
 			if tc.wantError {
 				require.ErrorContains(t, errors.Join(errs...), "generated append must resolve to the universe scope")

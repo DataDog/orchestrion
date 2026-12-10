@@ -102,11 +102,13 @@ func Test(t *testing.T) {
 				return os.Open(file)
 			}
 
-			cfgFile, err := os.Open(filepath.Join(testPath, "config.yml"))
+			cfgFile, err := os.ReadFile(filepath.Join(testPath, "config.yml"))
 			require.NoError(t, err, "failed to open test configuration")
-			defer cfgFile.Close()
 			var config testConfig
-			require.NoError(t, yaml.UnmarshalContext(gocontext.Background(), cfgFile, &config), "failed to parse test configuration")
+			require.NoError(t, yaml.UnmarshalContext(gocontext.Background(), strings.NewReader(string(cfgFile)), &config), "failed to parse test configuration")
+
+			var rawConfig struct{ Aspects any }
+			require.NoError(t, yaml.UnmarshalContext(gocontext.Background(), strings.NewReader(string(cfgFile)), &rawConfig))
 
 			runGo(t, tmp, "mod", "init", testModuleName)
 			runGo(t, tmp, "mod", "edit",
@@ -172,7 +174,7 @@ func Test(t *testing.T) {
 
 			// The capture hook records the intended binding of every package reference of every
 			// modified file, straight from the restoration step (see WithRestoreCapture).
-			env := bindingEnv{oracle: oracle, declaredImports: declaredImports, importPath: config.ImportPath}
+			env := bindingEnv{mayEmitAppend: aspectsMayEmitAppend(rawConfig.Aspects), oracle: oracle, declaredImports: declaredImports, importPath: config.ImportPath}
 			captured := make(map[string][]capturedRef)
 			var captureMu sync.Mutex
 			hook := func(filename string, file *dst.File, decoratorNodes, restorerNodes map[dst.Node]ast.Node, restored *ast.File, fset *token.FileSet) {

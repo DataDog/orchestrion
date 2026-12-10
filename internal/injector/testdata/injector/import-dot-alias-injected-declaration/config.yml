@@ -1,0 +1,38 @@
+%YAML 1.1
+---
+aspects:
+  - join-point:
+      function-body:
+        function:
+          - name: home
+    advice:
+      - inject-declarations:
+          template: type Reader int
+  - join-point:
+      function-call: os.Getenv
+    advice:
+      - wrap-expression:
+          imports:
+            strings: strings
+          template: strings.ToUpper({{ . }})
+
+syntheticReferences:
+  strings: true
+
+code: |-
+  package test
+
+  import (
+    "os"
+    . "strings"
+    A "strings"
+  )
+
+  func helper(s string) string { return ToLower(s) }
+
+  func other() string { return A.ToUpper("x") }
+
+  func home() string {
+    append := func(s string) string { return s }
+    return append(os.Getenv("HOME"))
+  }

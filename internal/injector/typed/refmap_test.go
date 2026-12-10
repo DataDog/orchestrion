@@ -1522,6 +1522,24 @@ func upper(s string) string { return ToUpper(s) }
 	env.requireSpec(t, "strings", "__orchestrion_strings")
 }
 
+func TestImportAliasPlanningDotAliasImportInjectedDeclaration(t *testing.T) {
+	env := decoratePackage(t, []srcFile{src(`package test
+import (
+. "strings"
+A "strings"
+)
+func lower(s string) string { return ToLower(s) }
+func upper(s string) string { return A.ToUpper(s) }
+`)})[0]
+	env.file.Decls = append(env.file.Decls, &dst.GenDecl{Tok: token.TYPE, Specs: []dst.Spec{
+		&dst.TypeSpec{Name: dst.NewIdent("Reader"), Type: dst.NewIdent("int")},
+	}})
+	rm := NewReferenceMap(env.nodeMap, env.scopes)
+	require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "strings", "strings"))
+	require.True(t, rm.AddSyntheticImports(env.file))
+	env.requireSpec(t, "strings", "__orchestrion_strings", "A")
+}
+
 func TestImportAliasPlanningRepeatedFinalization(t *testing.T) {
 	env := decoratePackage(t, []srcFile{src("package test")})[0]
 	rm := NewReferenceMap(env.nodeMap, env.scopes)

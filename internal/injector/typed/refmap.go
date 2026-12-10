@@ -365,6 +365,7 @@ func (r *ReferenceMap) fileFacts(file *dst.File) *fileFacts {
 	if r.scopes != nil && r.nodeMap != nil {
 		if astFile, ok := r.nodeMap[file].(*ast.File); ok {
 			if fileScope := r.scopes[astFile]; fileScope != nil {
+				dotAdded := make(map[string]bool)
 				for _, name := range fileScope.Names() {
 					obj := fileScope.Lookup(name)
 					if pkgName, ok := obj.(*types.PkgName); ok {
@@ -376,9 +377,10 @@ func (r *ReferenceMap) fileFacts(file *dst.File) *fileFacts {
 						}
 						names[pkgName.Name()] = true
 						facts.realNames[path] = pkgName.Imported().Name()
-					} else if pkg := obj.Pkg(); pkg != nil && facts.importNames[pkg.Path()] != nil && facts.realNames[pkg.Path()] == "" {
+					} else if pkg := obj.Pkg(); pkg != nil && facts.importNames[pkg.Path()] != nil && !dotAdded[pkg.Path()] {
 						// Dot imports put exported objects directly in the file scope, not a PkgName.
 						facts.addDotImport(pkg)
+						dotAdded[pkg.Path()] = true
 					}
 				}
 				// Package-level names from every file of the package. This covers declarations
