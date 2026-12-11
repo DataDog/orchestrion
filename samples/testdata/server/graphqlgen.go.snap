@@ -12,6 +12,7 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/99designs/gqlgen/graphql/handler"
 	"github.com/99designs/gqlgen/graphql/handler/transport"
+//line samples/server/graphqlgen.go:14
 	"github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
 //line <generated>:1
@@ -30,17 +31,13 @@ func Serve99Designs() {
 	}
 `})
 
-	server :=
-//line <generated>:1
-		func(s *handler.Server) *handler.Server {
-			s.Use(__orchestrion_gqlgentrace.NewTracer())
-			return s
-		}(
-//line samples/server/graphqlgen.go:29
-			handler.New(&graphql.ExecutableSchemaMock{
-				ExecFunc:   execFunc,
-				SchemaFunc: func() *ast.Schema { return schema },
-			}))
+	server := /*line <generated>:1*/ func(s *handler.Server) *handler.Server {
+		s.Use(__orchestrion_gqlgentrace.NewTracer())
+		return s
+	}( /*line samples/server/graphqlgen.go:29*/ handler.New(&graphql.ExecutableSchemaMock{
+		ExecFunc:   execFunc,
+		SchemaFunc: func() *ast.Schema { return schema },
+	}))
 	server.AddTransport(transport.POST{})
 }
 

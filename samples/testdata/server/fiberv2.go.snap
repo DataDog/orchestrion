@@ -7,6 +7,7 @@
 package main
 
 import (
+//line samples/server/fiberv2.go:9
 	"github.com/gofiber/fiber/v2"
 //line <generated>:1
 	__orchestrion_fibertrace "github.com/DataDog/dd-trace-go/contrib/gofiber/fiber.v2/v2"
@@ -14,17 +15,13 @@ import (
 
 //line samples/server/fiberv2.go:12
 func fiberV2Server() {
-	r :=
+	r := /*line <generated>:1*/ func() *fiber.App {
+		app := /*line samples/server/fiberv2.go:13*/ fiber.New()
 //line <generated>:1
-		func() *fiber.App {
-			app :=
-//line samples/server/fiberv2.go:13
-				fiber.New()
-//line <generated>:1
-			__orchestrion_fibertrace.Wrap(app)
-			app.Server().DD_Instrumented = true
-			return app
-		}()
+		__orchestrion_fibertrace.Wrap(app)
+		app.Server().DD_Instrumented = true
+		return app
+	}()
 //line samples/server/fiberv2.go:14
 	r.Get("/ping", func(c *fiber.Ctx) error {
 		return c.JSON(map[string]any{

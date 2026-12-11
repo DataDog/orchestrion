@@ -2,6 +2,7 @@
 package test
 
 import (
+//line input.go:3
   "errors"
 
 //line <generated>:1
@@ -9,6 +10,7 @@ import (
 )
 
 // Matches the error return, in a package that does not import "context".
+
 //line input.go:6
 func onlyError() error {
 //line <generated>:1

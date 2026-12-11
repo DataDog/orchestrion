@@ -7,6 +7,7 @@
 package main
 
 import (
+//line samples/client/aws.go:9
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/aws/session"
 	"github.com/aws/aws-sdk-go/service/s3"
@@ -17,16 +18,12 @@ import (
 //line samples/client/aws.go:14
 func AWSClientV1() {
 	cfg := aws.NewConfig().WithRegion("us-west-2")
-	sess := session.Must(
-//line <generated>:1
-		func(sess *session.Session, err error) (*session.Session, error) {
-			if sess != nil {
-				sess = __orchestrion_awstrace.WrapSession(sess)
-			}
-			return sess, err
-		}(
-//line samples/client/aws.go:16
-			session.NewSession(cfg)))
+	sess := session.Must( /*line <generated>:1*/ func(sess *session.Session, err error) (*session.Session, error) {
+		if sess != nil {
+			sess = __orchestrion_awstrace.WrapSession(sess)
+		}
+		return sess, err
+	}( /*line samples/client/aws.go:16*/ session.NewSession(cfg)))
 
 	s3api := s3.New(sess)
 	s3api.CreateBucket(&s3.CreateBucketInput{

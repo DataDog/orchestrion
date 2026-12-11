@@ -12,16 +12,12 @@ import (
 
 //line input.go:10
 func main() {
-  router :=
+  router := /*line <generated>:1*/ func() *chi.Mux {
+    mux := /*line input.go:11*/ chi.NewRouter()
 //line <generated>:1
-    func() *chi.Mux {
-      mux :=
-//line input.go:11
-        chi.NewRouter()
-//line <generated>:1
-      mux.Use(__orchestrion_chitrace.Middleware())
-      return mux
-    }()
+    mux.Use(__orchestrion_chitrace.Middleware())
+    return mux
+  }()
 //line input.go:12
   router.Get("/", func(w http.ResponseWriter, _ *http.Request) {
     w.Write([]byte("Hello World!"))

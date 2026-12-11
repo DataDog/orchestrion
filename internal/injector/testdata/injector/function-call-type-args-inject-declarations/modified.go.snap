@@ -6,7 +6,7 @@ func G[A, B any](a A, b B) B {
 //line input.go:4
   var z B
 //line input.go:4
-  return z
+  return z /*line input.go:3*/
 }
 
 func Use() (int, string) {

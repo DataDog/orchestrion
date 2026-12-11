@@ -10,6 +10,7 @@ import (
 	"context"
 	"log"
 
+//line samples/client/aws_v2.go:12
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 //line <generated>:1
@@ -31,43 +32,32 @@ func AWSClientV2() {
 }
 
 func newCfg1() aws.Config {
-	cfg :=
-//line <generated>:1
-		func(cfg *aws.Config) *aws.Config {
-			cfg.APIOptions = __orchestrion_awstrace.APIOptionsWithTracing(cfg.APIOptions)
-			return cfg
-		}(
-//line samples/client/aws_v2.go:30
-			aws.NewConfig())
+	cfg := /*line <generated>:1*/ func(cfg *aws.Config) *aws.Config {
+		cfg.APIOptions = __orchestrion_awstrace.APIOptionsWithTracing(cfg.APIOptions)
+		return cfg
+	}( /*line samples/client/aws_v2.go:30*/ aws.NewConfig())
 	return *cfg
 }
 
 func newCfg2() aws.Config {
-	cfg :=
-//line <generated>:1
-		func(cfg *aws.Config) *aws.Config {
-			cfg.APIOptions = __orchestrion_awstrace.APIOptionsWithTracing(cfg.APIOptions)
-			return cfg
-		}(
-//line samples/client/aws_v2.go:35
-			&aws.Config{
-				Region:       "test-region-1337",
-				Credentials:  aws.AnonymousCredentials{},
-				BaseEndpoint: aws.String("http://localhost:4566"),
-			})
+	cfg := /*line <generated>:1*/ func(cfg *aws.Config) *aws.Config {
+		cfg.APIOptions = __orchestrion_awstrace.APIOptionsWithTracing(cfg.APIOptions)
+		return cfg
+	}( /*line samples/client/aws_v2.go:35*/ &aws.Config{
+		Region:       "test-region-1337",
+		Credentials:  aws.AnonymousCredentials{},
+		BaseEndpoint: aws.String("http://localhost:4566"),
+	})
 	return *cfg
 }
 
 func newCfg3() aws.Config {
-	return func //line <generated>:1
-	(cfg aws.Config) aws.Config {
+	return /*line <generated>:1*/ func(cfg aws.Config) aws.Config {
 		cfg.APIOptions = __orchestrion_awstrace.APIOptionsWithTracing(cfg.APIOptions)
 		return cfg
-	}(
-//line samples/client/aws_v2.go:44
-		aws.Config{
-			Region:       "test-region-1337",
-			Credentials:  aws.AnonymousCredentials{},
-			BaseEndpoint: aws.String("http://localhost:4566"),
-		})
+	}( /*line samples/client/aws_v2.go:44*/ aws.Config{
+		Region:       "test-region-1337",
+		Credentials:  aws.AnonymousCredentials{},
+		BaseEndpoint: aws.String("http://localhost:4566"),
+	})
 }

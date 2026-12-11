@@ -3,11 +3,6 @@ package test
 
 import "fmt"
 
-//line input.go:5
 func printAll(args []any) {
-  fmt.Println(
-//line <generated>:1
-    func(opts ...any) []any { return append(append([]any{}, opts...), "woven") }(
-//line input.go:6
-      args...)...)
+  fmt.Println( /*line <generated>:1*/ func(opts ...any) []any { return append(append([]any{}, opts...), "woven") }( /*line input.go:6*/ args...)...)
 }

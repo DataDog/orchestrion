@@ -8,9 +8,9 @@ import (
 )
 
 // Matches both: has context in args and error in returns
-//
+
 //line input.go:8
-func withContextAndError(ctx context.Context, data []byte) (_ string, __result__1 error) {
+func withContextAndError(ctx context.Context, data []byte) (_ /*line input.go:8*/ string, __result__1 /*line input.go:8*/ error) {
 //line <generated>:1
   {
     var span __orchestrion_tracer.Span
@@ -28,7 +28,7 @@ func withContextAndError(ctx context.Context, data []byte) (_ string, __result__
 }
 
 // Matches both: has context in middle of args and error in returns
-func withContextInMiddle(data []byte, ctx context.Context, moreData []byte) (_ string, __result__1 error) {
+func withContextInMiddle(data []byte, ctx context.Context, moreData []byte) (_ /*line input.go:13*/ string, __result__1 /*line input.go:13*/ error) {
 //line <generated>:1
   {
     var span __orchestrion_tracer.Span
@@ -46,7 +46,7 @@ func withContextInMiddle(data []byte, ctx context.Context, moreData []byte) (_ s
 }
 
 // Matches only error return (multiple returns)
-func onlyError(data []byte) (_ string, __result__1 error) {
+func onlyError(data []byte) (_ /*line input.go:18*/ string, __result__1 /*line input.go:18*/ error) {
 //line <generated>:1
   {
     ctx := context.TODO()

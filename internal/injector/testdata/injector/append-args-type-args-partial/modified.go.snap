@@ -5,9 +5,5 @@ func Two[A, B any](url string, opts ...B) int { return len(opts) }
 
 func Use() int {
   xs := []string{"a"}
-  return Two[int]("u",
-//line <generated>:1
-    func(opts ...string) []string { return append(append([]string{}, opts...), "z") }(
-//line input.go:7
-      xs...)...)
+  return Two[int]("u" /*line <generated>:1*/, func(opts ...string) []string { return append(append([]string{}, opts...), "z") }( /*line input.go:7*/ xs...)...)
 }

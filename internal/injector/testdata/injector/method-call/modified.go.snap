@@ -13,11 +13,7 @@ func (c *myClient) Do(req *http.Request) (*http.Response, error) {
 
 func doRequest(client *http.Client, other *myClient, req *http.Request) {
   // Should be rewritten: receiver is *http.Client (pointer-only match)
-  _, _ =
-//line <generated>:1
-    http.DefaultClient.Do(
-//line input.go:15
-      req)
+  _, _ = /*line <generated>:1*/ http.DefaultClient.Do( /*line input.go:15*/ req)
   // Should NOT be rewritten: receiver is *myClient, not *http.Client
   _, _ = other.Do(req)
 }

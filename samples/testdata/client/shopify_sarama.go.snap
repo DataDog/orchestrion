@@ -7,6 +7,7 @@
 package main
 
 import (
+//line samples/client/shopify_sarama.go:8
 	"github.com/Shopify/sarama"
 
 //line <generated>:1
@@ -16,16 +17,12 @@ import (
 //line samples/client/shopify_sarama.go:10
 func shopifySaramaConsumer() {
 	cfg := sarama.NewConfig()
-	consumer, err :=
-//line <generated>:1
-		func(c sarama.Consumer, err error) (sarama.Consumer, error) {
-			if c != nil {
-				c = __orchestrion_saramatrace.WrapConsumer(c)
-			}
-			return c, err
-		}(
-//line samples/client/shopify_sarama.go:12
-			sarama.NewConsumer([]string{"localhost:9092"}, cfg))
+	consumer, err := /*line <generated>:1*/ func(c sarama.Consumer, err error) (sarama.Consumer, error) {
+		if c != nil {
+			c = __orchestrion_saramatrace.WrapConsumer(c)
+		}
+		return c, err
+	}( /*line samples/client/shopify_sarama.go:12*/ sarama.NewConsumer([]string{"localhost:9092"}, cfg))
 	if err != nil {
 		panic(err)
 	}

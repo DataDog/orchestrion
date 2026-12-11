@@ -7,16 +7,12 @@ func G[A, B any](a A, b B) B {
 //line input.go:5
   var z B
 //line input.go:5
-  return z
+  return z /*line input.go:4*/
 }
 
 func Use() (int, string) {
   var _ any
   _ = F[int](1)
-  _ =
-//line <generated>:1
-    Mark(
-//line input.go:10
-      G[int, string](1, "x"))
+  _ = /*line <generated>:1*/ Mark( /*line input.go:10*/ G[int, string](1, "x"))
   return 0, ""
 }

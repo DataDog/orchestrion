@@ -12,10 +12,6 @@ func Use() int {
   var _ any
   _ = (Plain)(1)
   _ = (F[int])(1)
-  _ =
-//line <generated>:1
-    Mark(
-//line input.go:14
-      Ctl[int](0))
+  _ = /*line <generated>:1*/ Mark( /*line input.go:14*/ Ctl[int](0))
   return (Handlers)[0]()
 }

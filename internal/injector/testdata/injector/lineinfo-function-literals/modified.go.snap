@@ -1,0 +1,51 @@
+//line input.go:1:1
+package test
+
+var handler = func() {
+//line <generated>:1
+  {
+    print("literal")
+  }
+//line input.go:3
+  probe() /*line input.go:2*/
+}
+
+func f() {
+//line input.go:5
+  func() {
+//line <generated>:1
+    {
+      print("literal")
+    }
+//line input.go:5
+    func() {
+//line <generated>:1
+      {
+        print("literal")
+      }
+//line input.go:5
+      probe() /*line input.go:4*/
+    }() /*line input.go:4*/
+  }() /*line input.go:4*/
+}
+
+func g() {
+  defer func() {
+//line <generated>:1
+    {
+      print("literal")
+    }
+//line input.go:8
+    probe() /*line input.go:7*/
+  }()
+  go func() {
+//line <generated>:1
+    {
+      print("literal")
+    }
+//line input.go:9
+    probe() /*line input.go:8*/
+  }()
+}
+
+func probe() int { return 0 }

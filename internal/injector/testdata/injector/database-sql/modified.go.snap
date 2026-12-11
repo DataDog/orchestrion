@@ -12,20 +12,12 @@ import (
 var conn driver.Connector
 
 func main() {
-  db1, err :=
-//line <generated>:1
-    __orchestrion_sqltrace.Open(
-//line input.go:11
-      "foo", "bar")
+  db1, err := /*line <generated>:1*/ __orchestrion_sqltrace.Open( /*line input.go:11*/ "foo", "bar")
   if err != nil {
     panic(err)
   }
   defer db1.Close()
 
-  db2 :=
-//line <generated>:1
-    __orchestrion_sqltrace.OpenDB(
-//line input.go:17
-      conn)
+  db2 := /*line <generated>:1*/ __orchestrion_sqltrace.OpenDB( /*line input.go:17*/ conn)
   defer db2.Close()
 }
