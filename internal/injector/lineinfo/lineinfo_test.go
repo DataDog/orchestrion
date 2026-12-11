@@ -10,9 +10,12 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/version"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -465,6 +468,56 @@ func TestPlaceInlineAnchorReplacesAndPrecedesLineComment(t *testing.T) {
 	}
 }
 
+// TestPlaceInlineAnchorFollowsSameLineInputDirective checks the anchor lands after same-line
+// input /*line*/ directives (which would otherwise override it), and before multi-line
+// comments, line comments, and newlines.
+func TestPlaceInlineAnchorFollowsSameLineInputDirective(t *testing.T) {
+	dec, file, _ := wovenFile(t)
+	a := newTestAnnotator(t, dec, file)
+	for _, tc := range []struct {
+		name string
+		slot dst.Decorations
+		want dst.Decorations
+	}{
+		{
+			name: "after input directive",
+			slot: dst.Decorations{"/*line input.go:50*/"},
+			want: dst.Decorations{"/*line input.go:50*/", "/*line input.go:9*/"},
+		},
+		{
+			name: "after input directive before comment",
+			slot: dst.Decorations{"/*line input.go:50*/", "/* trailing */"},
+			want: dst.Decorations{"/*line input.go:50*/", "/*line input.go:9*/", "/* trailing */"},
+		},
+		{
+			name: "after input directive before multi-line comment",
+			slot: dst.Decorations{"/*line input.go:50*/", "/* trailing", "comment */"},
+			want: dst.Decorations{"/*line input.go:50*/", "/*line input.go:9*/", "/* trailing", "comment */"},
+		},
+		{
+			name: "after two input directives",
+			slot: dst.Decorations{"/*line input.go:50*/", "/*line input.go:51*/"},
+			want: dst.Decorations{"/*line input.go:50*/", "/*line input.go:51*/", "/*line input.go:9*/"},
+		},
+		{
+			name: "before line comment",
+			slot: dst.Decorations{"// trailing comment"},
+			want: dst.Decorations{"/*line input.go:9*/", "// trailing comment"},
+		},
+		{
+			name: "before newline",
+			slot: dst.Decorations{"\n"},
+			want: dst.Decorations{"/*line input.go:9*/", "\n"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			slot := dst.Decorations(slices.Clone(tc.slot))
+			assert.True(t, a.replaceInlineAnchor(&slot, token.Position{Filename: "input.go", Line: 9}))
+			assert.Equal(t, tc.want, slot)
+		})
+	}
+}
+
 func TestDegradedOutputWithLicenseHeader(t *testing.T) {
 	dec, file, _ := wovenFile(t)
 	file.Decs.Start.Prepend("// Copyright example", "\n")
@@ -523,65 +576,103 @@ func TestFormatFileTrailingBlockCommentDeferredCaller(t *testing.T) {
 }
 
 func TestFormatFileRelativeDirectiveBeforeRbrace(t *testing.T) {
-	for i, body := range []string{"", "/* trailing */", "/* trailing\ncomment */", "println()", "println() /* trailing */", "println() /* trailing\ncomment */"} {
-		for _, directive := range []string{"//line other.go:1", "//line other.go:1:3", "//line other.go:99", "/*line other.go:99*/", "//line other.go:99:3", "/*line other.go:99:3*/"} {
-			t.Run(strconv.Itoa(i)+directive, func(t *testing.T) {
-				root := t.TempDir()
-				filename := filepath.Join(root, "src", "input.go")
-				writtenAs := filepath.Join(root, "build", "out.go")
-				fset := token.NewFileSet()
-				parsed, err := parser.ParseFile(fset, filename, "package p\nfunc f() {"+body+"\n"+directive+"\n}\n", parser.ParseComments)
-				require.NoError(t, err)
-				want := fset.Position(parsed.Decls[0].(*ast.FuncDecl).Body.Rbrace)
-				dec := decorator.NewDecorator(fset)
-				file, err := dec.DecorateFile(parsed)
-				require.NoError(t, err)
-				a := newTestAnnotator(t, dec, file)
-				renders := 0
-				out, err := FormatFile(Options{
-					Decorator: dec, File: file, NewRestorer: a.newRestorer, WrittenAs: writtenAs,
-					PostProcess: func(src []byte) []byte { renders++; return postProcessTest(src) },
-				})
-				require.NoError(t, err)
-				assert.LessOrEqual(t, renders, maxPasses, "relative input directives must not force dense fallback")
-				outFset := token.NewFileSet()
-				outFile, err := parser.ParseFile(outFset, writtenAs, out, parser.ParseComments)
-				require.NoError(t, err)
-				got := outFset.Position(outFile.Decls[0].(*ast.FuncDecl).Body.Rbrace)
-				assert.Equal(t, filepath.Join(root, "src", "other.go"), got.Filename, "%s", out)
-				assert.Equal(t, want.Line, got.Line, "%s", out)
-			})
-		}
+	// Go 1.26 and earlier keep relative directive file names literal, and the woven output must
+	// do the same so runtime.Caller matches a plain build. Go 1.27 and later resolve them
+	// against the containing file's directory, and the preserved directive is rebased against
+	// the input file so the resolved path does not depend on the build directory.
+	for _, mode := range []struct {
+		toolchain string
+		wantName  func(root string) string
+	}{
+		{toolchain: "go1.26.11", wantName: func(string) string { return "other.go" }},
+		{toolchain: "go1.27.4", wantName: func(root string) string { return filepath.Join(root, "src", "other.go") }},
+	} {
+		t.Run(mode.toolchain, func(t *testing.T) {
+			for i, body := range []string{"", "/* trailing */", "/* trailing\ncomment */", "println()", "println() /* trailing */", "println() /* trailing\ncomment */"} {
+				for _, directive := range []string{"//line other.go:1", "//line other.go:1:3", "//line other.go:99", "/*line other.go:99*/", "//line other.go:99:3", "/*line other.go:99:3*/"} {
+					t.Run(strconv.Itoa(i)+directive, func(t *testing.T) {
+						root := t.TempDir()
+						filename := filepath.Join(root, "src", "input.go")
+						writtenAs := filepath.Join(root, "build", "out.go")
+						fset := token.NewFileSet()
+						parsed, err := parser.ParseFile(fset, filename, "package p\nfunc f() {"+body+"\n"+directive+"\n}\n", parser.ParseComments)
+						require.NoError(t, err)
+						want := fset.Position(parsed.Decls[0].(*ast.FuncDecl).Body.Rbrace)
+						dec := decorator.NewDecorator(fset)
+						file, err := dec.DecorateFile(parsed)
+						require.NoError(t, err)
+						a := newTestAnnotator(t, dec, file)
+						renders := 0
+						out, err := FormatFile(Options{
+							Decorator: dec, File: file, NewRestorer: a.newRestorer, WrittenAs: writtenAs,
+							ToolchainVersion: mode.toolchain,
+							PostProcess:      func(src []byte) []byte { renders++; return postProcessTest(src) },
+						})
+						require.NoError(t, err)
+						assert.LessOrEqual(t, renders, maxPasses, "relative input directives must not force dense fallback")
+						outFset := token.NewFileSet()
+						outFile, err := parser.ParseFile(outFset, writtenAs, out, parser.ParseComments)
+						require.NoError(t, err)
+						got := outFset.Position(outFile.Decls[0].(*ast.FuncDecl).Body.Rbrace)
+						if version.Compare(mode.toolchain, "go1.27") < 0 {
+							// This toolchain keeps directive file names literal: map the parser-resolved
+							// name back to the literal form the compiler records.
+							got.Filename = directiveNamesOf(outFset, outFile).
+								NameAt(outFile.Decls[0].(*ast.FuncDecl).Body.Rbrace, got.Filename)
+						}
+						assert.Equal(t, mode.wantName(root), got.Filename, "%s", out)
+						assert.Equal(t, want.Line, got.Line, "%s", out)
+					})
+				}
+			}
+		})
 	}
 	// Standalone /*line other.go:1*/ before closing brace has value < 1: the relative path
 	// must still resolve without emitting an invalid line number.
-	t.Run("inline/*line_other.go:1*/", func(t *testing.T) {
-		root := t.TempDir()
-		filename := filepath.Join(root, "src", "input.go")
-		writtenAs := filepath.Join(root, "build", "out.go")
-		fset := token.NewFileSet()
-		parsed, err := parser.ParseFile(fset, filename, "package p\nfunc f() {\nprintln()\n/*line other.go:1*/\n}\n", parser.ParseComments)
-		require.NoError(t, err)
-		dec := decorator.NewDecorator(fset)
-		file, err := dec.DecorateFile(parsed)
-		require.NoError(t, err)
-		a := newTestAnnotator(t, dec, file)
-		out, err := FormatFile(Options{
-			Decorator: dec, File: file, NewRestorer: a.newRestorer, WrittenAs: writtenAs,
-			PostProcess: postProcessTest,
+	for _, mode := range []struct {
+		toolchain string
+		wantName  func(root string) string
+	}{
+		{toolchain: "go1.26.11", wantName: func(string) string { return "other.go" }},
+		{toolchain: "go1.27.4", wantName: func(root string) string { return filepath.Join(root, "src", "other.go") }},
+	} {
+		t.Run("inline/*line_other.go:1*/"+mode.toolchain, func(t *testing.T) {
+			root := t.TempDir()
+			filename := filepath.Join(root, "src", "input.go")
+			writtenAs := filepath.Join(root, "build", "out.go")
+			fset := token.NewFileSet()
+			parsed, err := parser.ParseFile(fset, filename, "package p\nfunc f() {\nprintln()\n/*line other.go:1*/\n}\n", parser.ParseComments)
+			require.NoError(t, err)
+			dec := decorator.NewDecorator(fset)
+			file, err := dec.DecorateFile(parsed)
+			require.NoError(t, err)
+			a := newTestAnnotator(t, dec, file)
+			out, err := FormatFile(Options{
+				Decorator: dec, File: file, NewRestorer: a.newRestorer, WrittenAs: writtenAs,
+				ToolchainVersion: mode.toolchain,
+				PostProcess:      postProcessTest,
+			})
+			require.NoError(t, err)
+			assert.NotContains(t, string(out), ":0*/")
+			outFset := token.NewFileSet()
+			outFile, err := parser.ParseFile(outFset, writtenAs, out, parser.ParseComments)
+			require.NoError(t, err)
+			got := outFset.Position(outFile.Decls[0].(*ast.FuncDecl).Body.Rbrace)
+			if version.Compare(mode.toolchain, "go1.27") < 0 {
+				// This toolchain keeps directive file names literal: map the parser-resolved name
+				// back to the literal form the compiler records.
+				got.Filename = directiveNamesOf(outFset, outFile).
+					NameAt(outFile.Decls[0].(*ast.FuncDecl).Body.Rbrace, got.Filename)
+			}
+			assert.Equal(t, mode.wantName(root), got.Filename, "%s", out)
 		})
-		require.NoError(t, err)
-		assert.NotContains(t, string(out), ":0*/")
-		outFset := token.NewFileSet()
-		outFile, err := parser.ParseFile(outFset, writtenAs, out, parser.ParseComments)
-		require.NoError(t, err)
-		got := outFset.Position(outFile.Decls[0].(*ast.FuncDecl).Body.Rbrace)
-		assert.Equal(t, filepath.Join(root, "src", "other.go"), got.Filename, "%s", out)
-	})
-	// Non-directive line comments ending in */ must not be rewritten.
+	}
+	// Non-directive line comments ending in */ or with line < 1 must not be rewritten.
 	dec, file, _ := wovenFile(t)
 	a := newTestAnnotator(t, dec, file)
+	a.literalDirectives = false
 	assert.Equal(t, "//line foo:1*/", a.resolveInputDirective("//line foo:1*/"))
+	assert.Equal(t, "//line foo:0", a.resolveInputDirective("//line foo:0"))
 }
 
 func TestFormatFileShiftedSignatureConverges(t *testing.T) {
@@ -623,6 +714,110 @@ func TestFormatFileShiftedSignatureConverges(t *testing.T) {
 					}
 				}
 			}
+		})
+	}
+}
+
+// deferredCallerSource builds a program whose deferred runtime.Caller(1) reports the effective
+// position of f's closing brace, with the given text at the end of f's body.
+func deferredCallerSource(bodyEnd string) string {
+	return "package main\n" +
+		"import (\"fmt\"; \"runtime\"; \"strconv\")\n" +
+		"func g() { _, file, line, _ := runtime.Caller(1); fmt.Println(file + \":\" + strconv.Itoa(line)) }\n" +
+		"func f() {\ndefer g()\n" + bodyEnd + "\n}\n" +
+		"func main() { f() }\n"
+}
+
+// runWoven decorates the source, inserts a generated statement at the top of f's body, formats it
+// with FormatFile, and runs both the plain and the woven program with `go run`, whose outputs
+// must be identical: weaving must not change the file name or the line number the compiler
+// records for the deferred caller.
+func runWoven(t *testing.T, source string, opts func(*Options)) string {
+	t.Helper()
+	root := t.TempDir()
+	srcDir := filepath.Join(root, "src")
+	filename := filepath.Join(srcDir, "main.go")
+	require.NoError(t, os.MkdirAll(srcDir, 0o755))
+	require.NoError(t, os.WriteFile(filename, []byte(source), 0o600))
+
+	plainOutput, err := exec.Command("go", "run", filename).Output()
+	require.NoError(t, err, "plain build must run")
+
+	fset := token.NewFileSet()
+	parsed, err := parser.ParseFile(fset, filename, source, parser.ParseComments)
+	require.NoError(t, err)
+	dec := decorator.NewDecorator(fset)
+	file, err := dec.DecorateFile(parsed)
+	require.NoError(t, err)
+	fn := file.Decls[2].(*dst.FuncDecl)
+	fn.Body.List = append([]dst.Stmt{&dst.ExprStmt{X: &dst.CallExpr{Fun: dst.NewIdent("println")}}}, fn.Body.List...)
+	writtenAs := filepath.Join(root, "build", "main.go")
+	options := Options{
+		Decorator: dec, File: file, NewRestorer: newTestAnnotator(t, dec, file).newRestorer,
+		WrittenAs: writtenAs, PostProcess: postProcessTest,
+	}
+	if opts != nil {
+		opts(&options)
+	}
+	out, err := FormatFile(options)
+	require.NoError(t, err)
+	buildDir := filepath.Dir(writtenAs)
+	require.NoError(t, os.MkdirAll(buildDir, 0o755))
+	require.NoError(t, os.WriteFile(writtenAs, out, 0o600))
+	wovenOutput, err := exec.Command("go", "run", writtenAs).Output()
+	require.NoError(t, err, "woven build must run: %s", out)
+	assert.Equal(t, string(plainOutput), string(wovenOutput), "woven positions must match the plain build: %s", out)
+	return string(wovenOutput)
+}
+
+// TestDeferredCallerRelativeDirectiveMatchesPlainBuild runs the deferred-caller probe on the
+// running toolchain: go/parser alone does not catch the Go 1.26 difference between the file name
+// the compiler records for a relative `//line` directive and the name the parser resolves.
+func TestDeferredCallerRelativeDirectiveMatchesPlainBuild(t *testing.T) {
+	output := runWoven(t, deferredCallerSource("//line other.go:99"), nil)
+	if version.Compare(runtime.Version(), "go1.27") < 0 {
+		assert.Equal(t, "other.go:99\n", output)
+	} else {
+		assert.Contains(t, output, filepath.Join("src", "other.go")+":99\n")
+	}
+}
+
+// TestDeferredCallerInlineDirectiveAfterInputDirective covers a one-line function body with a
+// trailing inline directive: weaving expands the body across lines, and the anchor must be placed
+// after same-line input directives so the directive cannot override it or force dense fallback.
+func TestDeferredCallerInlineDirectiveAfterInputDirective(t *testing.T) {
+	other := filepath.Join(t.TempDir(), "other.go")
+	for _, tc := range []struct {
+		name   string
+		source string
+	}{
+		{
+			name: "one-line body with inline directive",
+			source: "package main\n" +
+				"import (\"fmt\"; \"runtime\"; \"strconv\")\n" +
+				"func g() { _, file, line, _ := runtime.Caller(1); fmt.Println(file + \":\" + strconv.Itoa(line)) }\n" +
+				"func f() { defer g() /*line " + other + ":50*/ }\n" +
+				"func main() { f() }\n",
+		},
+		{
+			name: "one-line body with comment before inline directive",
+			source: "package main\n" +
+				"import (\"fmt\"; \"runtime\"; \"strconv\")\n" +
+				"func g() { _, file, line, _ := runtime.Caller(1); fmt.Println(file + \":\" + strconv.Itoa(line)) }\n" +
+				"func f() { defer g() /* note */ /*line " + other + ":50*/ }\n" +
+				"func main() { f() }\n",
+		},
+		{
+			name:   "multi-line body with inline directive",
+			source: deferredCallerSource("println() /*line " + other + ":50*/"),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			renders := 0
+			runWoven(t, tc.source, func(o *Options) {
+				o.PostProcess = func(src []byte) []byte { renders++; return postProcessTest(src) }
+			})
+			assert.LessOrEqual(t, renders, maxPasses, "trailing inline directive must not force dense fallback")
 		})
 	}
 }

@@ -11,8 +11,10 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"go/version"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -49,6 +51,11 @@ type Options struct {
 	PostProcess func([]byte) []byte
 	// Log is the logger to use. It may be nil.
 	Log *zerolog.Logger
+	// ToolchainVersion is the version of the Go toolchain that compiles the woven file, for
+	// example "go1.26.11". When blank, the toolchain that built this binary is assumed, which is
+	// the driving toolchain in `-toolexec` builds. It decides whether relative directive file
+	// names are kept literal, see [annotator.literalDirectives].
+	ToolchainVersion string
 }
 
 // FormatFile produces the final formatted bytes of a modified [dst.File], with `//line` directives
@@ -84,6 +91,18 @@ func FormatFile(opts Options) ([]byte, error) {
 		postProcess: opts.PostProcess,
 		anchors:     make(map[anchorKey]bool),
 		genFilename: directiveFilename(opts.WrittenAs, generatedFilename),
+	}
+	toolchain := opts.ToolchainVersion
+	if toolchain == "" {
+		toolchain = runtime.Version()
+	}
+	// An unknown or malformed version is treated as new: the literal form is only kept for
+	// toolchains that are known to keep it.
+	a.literalDirectives = version.IsValid(toolchain) && version.Compare(toolchain, "go1.27") < 0
+	if a.literalDirectives {
+		if org, ok := a.dec.Ast.Nodes[a.file].(*ast.File); ok {
+			a.srcNames = directiveNamesOf(a.dec.Fset, org)
+		}
 	}
 
 	// Pre-process the AST to bring it closer to canonical go format. This does not affect the
@@ -197,7 +216,20 @@ type anchorNeed struct {
 }
 
 type annotator struct {
-	dec         *decorator.Decorator
+	dec *decorator.Decorator
+
+	// literalDirectives reports whether the target toolchain keeps relative directive file names
+	// literal. Go 1.26 and earlier do: the compiler records `other.go` for a `//line other.go:99`
+	// directive, while go/parser resolves it against the containing file's directory, so parsed
+	// positions must be mapped back to the literal name before they are compared or written. Go
+	// 1.27 and later resolve the name the same way the parser does, and preserved directives are
+	// rebased against the input file so moving the woven file does not change them.
+	literalDirectives bool
+	// srcNames and outNames map positions to the literal file name of a relative directive at or
+	// before them, in the original source and in the printed output respectively. They are only
+	// populated when literalDirectives is true.
+	srcNames    LiteralNames
+	outNames    LiteralNames
 	file        *dst.File
 	filename    string
 	writtenAs   string
@@ -256,6 +288,9 @@ func (a *annotator) inspect(r rendered, all bool) ([]anchorNeed, error) {
 		return nil, err
 	}
 	a.outFset = outFset
+	if a.literalDirectives {
+		a.outNames = directiveNamesOf(outFset, outFile)
+	}
 	parents := rel.parents
 
 	// The restored tree's parents are only needed to expand the collapsed selectors the restorer
@@ -350,6 +385,10 @@ func (a *annotator) inspect(r rendered, all bool) ([]anchorNeed, error) {
 			// covered by the token gate below.
 			want := a.dec.Fset.PositionFor(org.Pos(), true)
 			got := outFset.PositionFor(pair.printed.Pos(), true)
+			if a.literalDirectives {
+				want.Filename = a.srcNames.NameAt(org.Pos(), want.Filename)
+				got.Filename = a.outNames.NameAt(pair.printed.Pos(), got.Filename)
+			}
 			if !firstTokenGenerated(pair.printed, resolveOriginal, delegatingChild) &&
 				(all || want.Filename != got.Filename || want.Line != got.Line) {
 				needs = append(needs, anchorNeed{
@@ -495,6 +534,10 @@ type tokenPositions struct {
 func (a *annotator) tokenNeed(dstNode dst.Node, all bool, pos tokenPositions, kind anchorToken) []anchorNeed {
 	want := a.dec.Fset.PositionFor(pos.want, true)
 	got := a.outFset.PositionFor(pos.printed, true)
+	if a.literalDirectives {
+		want.Filename = a.srcNames.NameAt(pos.want, want.Filename)
+		got.Filename = a.outNames.NameAt(pos.printed, got.Filename)
+	}
 	if !all && want.Filename == got.Filename && want.Line == got.Line {
 		return nil
 	}
@@ -699,42 +742,40 @@ func (a *annotator) replaceInlineAnchor(slot *dst.Decorations, pos token.Positio
 	if pos.Line < 1 {
 		return resolved
 	}
-	// Keep the anchor on the carrier's line, before trailing multi-line comments.
-	*slot = slices.Insert(*slot, 0, inlineDirective(a.directiveName(pos.Filename), pos.Line))
+	// Keep the anchor on the carrier's line, after same-line input `/*line*/` directives: an
+	// input directive before the anchor would apply to the same token and override it. The anchor
+	// stays before multi-line comments, line comments, and newlines, which would move it to
+	// another line or make it inert.
+	index := 0
+	for i, decoration := range *slot {
+		if decoration == "\n" || strings.HasPrefix(decoration, "//") || strings.Contains(decoration, "\n") {
+			break
+		}
+		if strings.HasPrefix(decoration, "/*line ") {
+			if _, _, ok := parseLineDirectiveComment(decoration); ok {
+				index = i + 1
+			}
+		}
+	}
+	*slot = slices.Insert(*slot, index, inlineDirective(a.directiveName(pos.Filename), pos.Line))
 	return true
 }
 
-// resolveInputDirective keeps a trailing input directive from resolving against the build directory.
+// resolveInputDirective rebases a relative directive file name against the input file on
+// toolchains that resolve directive names against the containing file's directory (Go 1.27 and
+// later), so moving the woven file into the build directory does not change the resolved path. On
+// Go 1.26 and earlier the compiler keeps directive file names literal, so the decoration is kept
+// as is.
 func (a *annotator) resolveInputDirective(decoration string) string {
+	if a.literalDirectives {
+		return decoration
+	}
+	name, numbers, ok := parseLineDirectiveComment(decoration)
+	if !ok || name == "" || filepath.IsAbs(name) {
+		return decoration
+	}
 	block := strings.HasPrefix(decoration, "/*line ")
-	if !block && !strings.HasPrefix(decoration, "//line ") {
-		return decoration
-	}
-	text := decoration[7:]
-	if block {
-		var ok bool
-		text, ok = strings.CutSuffix(text, "*/")
-		if !ok {
-			return decoration
-		}
-	}
-	index := strings.LastIndexByte(text, ':')
-	if index < 0 {
-		return decoration
-	}
-	if _, err := strconv.Atoi(text[index+1:]); err != nil {
-		return decoration
-	}
-	if previous := strings.LastIndexByte(text[:index], ':'); previous >= 0 {
-		if _, err := strconv.Atoi(text[previous+1 : index]); err == nil {
-			index = previous
-		}
-	}
-	name := text[:index]
-	if name == "" || filepath.IsAbs(name) {
-		return decoration
-	}
-	resolved := decoration[:7] + a.directiveName(directiveFilename(a.filename, name)) + text[index:]
+	resolved := decoration[:7] + a.directiveName(directiveFilename(a.filename, name)) + numbers
 	if block {
 		resolved += "*/"
 	}
@@ -779,7 +820,7 @@ func inlineDirective(name string, line int) string {
 // resolves against the written file's directory, so the following original code is re-anchored
 // with the correct name.
 func (a *annotator) directiveName(want string) string {
-	if want == a.filename {
+	if want == a.filename || !filepath.IsAbs(want) {
 		return want
 	}
 	if rel, err := filepath.Rel(filepath.Dir(a.writtenAs), want); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
@@ -914,6 +955,105 @@ func bodyOf(node dst.Node) *dst.BlockStmt {
 		return node.Body
 	}
 	return nil
+}
+
+// parseLineDirectiveComment parses a `//line file:line[:col]` or `/*line file:line[:col]*/`
+// directive comment. It returns the directive's file name verbatim, together with the numbers
+// suffix (`":99"` or `":99:3"`) so callers can rebuild the directive byte for byte.
+func parseLineDirectiveComment(text string) (name string, numbers string, ok bool) {
+	block := strings.HasPrefix(text, "/*line ")
+	if !block && !strings.HasPrefix(text, "//line ") {
+		return "", "", false
+	}
+	rest := text[7:]
+	if block {
+		var found bool
+		rest, found = strings.CutSuffix(rest, "*/")
+		if !found {
+			return "", "", false
+		}
+	}
+	index := strings.LastIndexByte(rest, ':')
+	if index < 0 {
+		return "", "", false
+	}
+	if n, err := strconv.Atoi(rest[index+1:]); err != nil || n < 1 {
+		return "", "", false
+	}
+	if previous := strings.LastIndexByte(rest[:index], ':'); previous >= 0 {
+		if n, err := strconv.Atoi(rest[previous+1 : index]); err == nil && n >= 1 {
+			index = previous
+		}
+	}
+	return rest[:index], rest[index:], true
+}
+
+// keepsLiteralDirectiveNames reports whether the given toolchain keeps relative directive file
+// names literal instead of resolving them against the containing file's directory.
+func keepsLiteralDirectiveNames(toolchain string) bool {
+	// An unknown or malformed version is treated as new: the literal form is only kept for
+	// toolchains that are known to keep it.
+	return version.IsValid(toolchain) && version.Compare(toolchain, "go1.27") < 0
+}
+
+// LiteralNames maps the positions of a parsed file to the file name written in the `//line`
+// directive governing each position, as the target toolchain records it. A toolchain that keeps
+// directive file names literal (Go 1.26 and earlier) records relative names verbatim, while
+// go/parser resolves them against the containing file's directory, so positions must be mapped
+// back to the literal name before they are compared or written. Absolute names are recorded the
+// same by the parser and the compiler alike.
+type LiteralNames struct {
+	positions []token.Pos
+	names     []string
+}
+
+// NameAt returns the file name the target toolchain records at the given position: the name of
+// the last directive at or before it, or name when no directive governs it (or when an empty-name
+// directive such as `//line :10` resets to the containing file).
+func (d LiteralNames) NameAt(pos token.Pos, name string) string {
+	i, found := slices.BinarySearch(d.positions, pos)
+	if !found {
+		if i == 0 {
+			return name
+		}
+		i--
+	}
+	if d.names[i] == "" {
+		return name
+	}
+	return d.names[i]
+}
+
+// LiteralNamesOf lists the directive file names of a parsed file in source order, for the
+// toolchain that built this binary. On toolchains that resolve directive file names against the
+// containing file (Go 1.27 and later) it returns the zero value, whose NameAt is the identity.
+func LiteralNamesOf(fset *token.FileSet, file *ast.File) LiteralNames {
+	if !keepsLiteralDirectiveNames(runtime.Version()) {
+		return LiteralNames{}
+	}
+	return directiveNamesOf(fset, file)
+}
+
+// directiveNamesOf lists the directive file names of a parsed file in source order, including
+// absolute ones so that a later directive supersedes an earlier relative one. `//line` directives
+// only take effect in column one, checked on the unadjusted position: the adjusted position of a
+// directive comment reflects the directives before it.
+func directiveNamesOf(fset *token.FileSet, file *ast.File) LiteralNames {
+	var out LiteralNames
+	for _, group := range file.Comments {
+		for _, comment := range group.List {
+			name, _, ok := parseLineDirectiveComment(comment.Text)
+			if !ok {
+				continue
+			}
+			if !strings.HasPrefix(comment.Text, "/*line ") && fset.PositionFor(comment.Pos(), false).Column != 1 {
+				continue
+			}
+			out.positions = append(out.positions, comment.Pos())
+			out.names = append(out.names, name)
+		}
+	}
+	return out
 }
 
 // directiveFilename returns the file name the compiler resolves a `//line` directive to: relative

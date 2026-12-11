@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/DataDog/orchestrion/internal/injector/aspect"
+	"github.com/DataDog/orchestrion/internal/injector/lineinfo"
 	injectparse "github.com/DataDog/orchestrion/internal/injector/parse"
 	"github.com/dave/dst"
 	"github.com/dave/dst/decorator"
@@ -121,6 +122,10 @@ type lineInvariant struct {
 	outFset      *token.FileSet        // the file set the written bytes were re-parsed in
 	outParents   map[ast.Node]ast.Node // the parent map of the re-parsed output
 	generated    map[ast.Node]bool     // printed node -> generated (true) or original (false)
+	// srcNames and outNames map positions to the literal file name of a relative directive at or
+	// before them, on toolchains that keep directive file names literal (Go 1.26 and earlier).
+	srcNames lineinfo.LiteralNames
+	outNames lineinfo.LiteralNames
 }
 
 // originalNodeLedger records every node of the pre-advice AST. Comments carry no source identity
@@ -198,6 +203,8 @@ func assertFileLineInvariant(t *testing.T, inj *Injector, inv *lineInvariant) {
 	assertGeneratedDirectiveEconomy(t, written)
 	inv.genFile = directiveFilename(inv.writtenAs, generatedFilename)
 	inv.outFset = outFset
+	inv.srcNames = lineinfo.LiteralNamesOf(fset, parsedFile.AstFile)
+	inv.outNames = lineinfo.LiteralNamesOf(outFset, outFile)
 	inv.restoredFset = restorer.Fset
 
 	var (
@@ -230,7 +237,7 @@ func assertFileLineInvariant(t *testing.T, inj *Injector, inv *lineInvariant) {
 		if originals[org] {
 			originalCount++
 			gateOriginalPosition(t, inv, org, pair.restored, pair.printed)
-			gateOwnedTokens(t, fset, outFset, org, pair.printed)
+			gateOwnedTokens(t, inv, org, pair.printed)
 		} else {
 			generatedCount++
 			gateGeneratedNode(t, inv, pair.printed)
@@ -279,6 +286,8 @@ func gateOriginalPosition(t *testing.T, inv *lineInvariant, org ast.Node, restor
 		// wrapped): its position legitimately maps to generated code.
 		return
 	}
+	want.Filename = inv.srcNames.NameAt(org.Pos(), want.Filename)
+	got.Filename = inv.outNames.NameAt(printed.Pos(), got.Filename)
 	if want.Filename != got.Filename || want.Line != got.Line {
 		assert.Failf(t, "original node changed effective position",
 			"original %T at %s is printed at %s (restored %T at %s)",
@@ -289,12 +298,14 @@ func gateOriginalPosition(t *testing.T, inv *lineInvariant, org ast.Node, restor
 // gateOwnedTokens asserts the effective line of the tokens the compiler records for line
 // information: the parenthesis of calls, the operator of assignments, and the closing brace of
 // function bodies (the implicit return line).
-func gateOwnedTokens(t *testing.T, fset *token.FileSet, outFset *token.FileSet, org ast.Node, printed ast.Node) {
+func gateOwnedTokens(t *testing.T, inv *lineInvariant, org ast.Node, printed ast.Node) {
 	t.Helper()
 
 	gate := func(what string, wantPos, gotPos token.Pos) {
-		want := fset.PositionFor(wantPos, true)
-		got := outFset.PositionFor(gotPos, true)
+		want := inv.fset.PositionFor(wantPos, true)
+		got := inv.outFset.PositionFor(gotPos, true)
+		want.Filename = inv.srcNames.NameAt(wantPos, want.Filename)
+		got.Filename = inv.outNames.NameAt(gotPos, got.Filename)
 		if want.Filename != got.Filename || want.Line != got.Line {
 			assert.Failf(t, "owned token changed effective line",
 				"%s of original %T at %s is printed at %s", what, org, want, got)
