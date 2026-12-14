@@ -29,6 +29,9 @@ aspects:
 
 syntheticReferences:
   github.com/DataDog/dd-trace-go/contrib/google.golang.org/grpc/v2: true
+  slices: true
+
+required-lang: go1.18
 
 code: |-
   package test
