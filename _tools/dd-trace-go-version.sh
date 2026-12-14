@@ -50,7 +50,7 @@ while IFS= read -r -d '' gomod; do
   required="$(go -C="$(dirname "${gomod}")" mod edit -json | jq -r --arg mod "${MODULE_PATH}" '.Require[]? | select(.Path == $mod) | .Version')"
   [[ -z "${required}" ]] && continue
   if ! idx="$(rank "${required}")"; then
-    echo "::error title=unknown dd-trace-go version::${gomod} requires ${MODULE_PATH} ${required}, which is not a published version"
+    echo "::error title=unknown dd-trace-go version::${gomod} requires ${MODULE_PATH} ${required}, which is not a published version" >&2
     exit 1
   fi
   if ((idx > best)); then

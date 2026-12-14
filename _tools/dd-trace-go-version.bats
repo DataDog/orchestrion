@@ -79,8 +79,9 @@ go() {
 
 @test "fails clearly when a module requires an unpublished version" {
   add_module go.mod v2.99.0-unreleased
-  run -1 "${SCRIPT}"
-  [[ "${output}" == *'::error title=unknown dd-trace-go version::./go.mod requires github.com/DataDog/dd-trace-go/v2 v2.99.0-unreleased, which is not a published version'* ]]
+  run -1 --separate-stderr "${SCRIPT}"
+  [[ -z "${output}" ]]
+  [[ "${stderr}" == *'::error title=unknown dd-trace-go version::./go.mod requires github.com/DataDog/dd-trace-go/v2 v2.99.0-unreleased, which is not a published version'* ]]
 }
 
 @test "ignores go.mod files under _docs/themes and internal/pin/testdata" {
