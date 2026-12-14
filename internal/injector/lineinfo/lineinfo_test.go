@@ -889,3 +889,38 @@ func TestLiteralNamesOfToolchainVersion(t *testing.T) {
 	assert.Equal(t, "other.go", LiteralNamesOf(fset, file, "go1.26.11").NameAt(pos, name))
 	assert.Equal(t, name, LiteralNamesOf(fset, file, "go1.27.4").NameAt(pos, name))
 }
+
+func TestGeneratedImportsNoRedundantDirective(t *testing.T) {
+	fset := token.NewFileSet()
+	src := "package p\n\nimport (\n\t\"fmt\"\n\n\t\"google.golang.org/grpc\"\n)\n\nfunc f() { fmt.Println(grpc.Version) }\n"
+	parsed, err := parser.ParseFile(fset, "input.go", src, parser.ParseComments)
+	require.NoError(t, err)
+	dec := decorator.NewDecorator(fset)
+	file, err := dec.DecorateFile(parsed)
+	require.NoError(t, err)
+
+	impDecl := file.Decls[0].(*dst.GenDecl)
+	impDecl.Specs = append(impDecl.Specs,
+		&dst.ImportSpec{
+			Name: dst.NewIdent("__orchestrion_grpctrace"),
+			Path: &dst.BasicLit{Kind: token.STRING, Value: `"github.com/DataDog/dd-trace-go/contrib/google.golang.org/grpc/v2"`},
+		},
+		&dst.ImportSpec{
+			Name: dst.NewIdent("__orchestrion_slices"),
+			Path: &dst.BasicLit{Kind: token.STRING, Value: `"slices"`},
+		},
+	)
+
+	out, err := FormatFile(Options{
+		Decorator: dec,
+		File:      file,
+		NewRestorer: func(name string) *decorator.FileRestorer {
+			return &decorator.FileRestorer{Restorer: decorator.NewRestorer(), Name: name}
+		},
+		WrittenAs:   "input.edited.go",
+		PostProcess: postProcessTest,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(string(out), "//line <generated>:1"), "consecutive generated imports must share one generated directive:\n%s", out)
+	assert.NotContains(t, string(out), "//line input.go:6", "original import must not drift:\n%s", out)
+}

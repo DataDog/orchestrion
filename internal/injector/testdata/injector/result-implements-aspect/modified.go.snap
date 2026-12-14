@@ -3,7 +3,6 @@ package test
 
 import (
   "errors"
-//line input.go:5
   "io"
   "strings"
 //line <generated>:1

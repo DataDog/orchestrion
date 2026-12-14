@@ -2,6 +2,7 @@
 package test
 
 import (
+//line input.go:3
   "example.com/optlib"
 
 //line <generated>:1
@@ -10,22 +11,10 @@ import (
 
 //line input.go:5
 func printA(args []optlib.Option) {
-  optlib.Sink(
-//line <generated>:1
-    __orchestrion_slices.Concat[[]optlib.Option](__orchestrion_slices.Clone[[]optlib.Option](
-//line input.go:6
-      args),
-//line <generated>:1
-      []optlib.Option{optlib.Named("one")})...)
+  optlib.Sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]optlib.Option](__orchestrion_slices.Clone[[]optlib.Option]( /*line input.go:6*/ args) /*line <generated>:1*/, []optlib.Option{optlib.Named("one")})...) /*line input.go:6*/
 }
 
 //line input.go:9
 func printB(args []optlib.Option) {
-  optlib.Sink2(
-//line <generated>:1
-    __orchestrion_slices.Concat[[]optlib.Option](__orchestrion_slices.Clone[[]optlib.Option](
-//line input.go:10
-      args),
-//line <generated>:1
-      []optlib.Option{optlib.Named("two")})...)
+  optlib.Sink2( /*line <generated>:1*/ __orchestrion_slices.Concat[[]optlib.Option](__orchestrion_slices.Clone[[]optlib.Option]( /*line input.go:10*/ args) /*line <generated>:1*/, []optlib.Option{optlib.Named("two")})...) /*line input.go:10*/
 }

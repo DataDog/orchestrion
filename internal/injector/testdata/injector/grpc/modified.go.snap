@@ -5,7 +5,6 @@ import (
   "log"
   "net"
 
-//line input.go:7
   "google.golang.org/grpc"
 //line <generated>:1
   __orchestrion_grpctrace "github.com/DataDog/dd-trace-go/contrib/google.golang.org/grpc/v2"
@@ -15,13 +14,7 @@ import (
 //line input.go:10
 func grpcClient() {
   dialOpts := []grpc.DialOption{grpc.WithInsecure()}
-  conn, err := grpc.Dial("localhost:50051",
-//line <generated>:1
-    __orchestrion_slices.Concat[[]grpc.DialOption](__orchestrion_slices.Clone[[]grpc.DialOption](
-//line input.go:12
-      dialOpts),
-//line <generated>:1
-      []grpc.DialOption{grpc.WithStreamInterceptor(__orchestrion_grpctrace.StreamClientInterceptor()), grpc.WithUnaryInterceptor(__orchestrion_grpctrace.UnaryClientInterceptor())})...)
+  conn, err := grpc.Dial("localhost:50051" /*line <generated>:1*/, __orchestrion_slices.Concat[[]grpc.DialOption](__orchestrion_slices.Clone[[]grpc.DialOption]( /*line input.go:12*/ dialOpts) /*line <generated>:1*/, []grpc.DialOption{grpc.WithStreamInterceptor(__orchestrion_grpctrace.StreamClientInterceptor()), grpc.WithUnaryInterceptor(__orchestrion_grpctrace.UnaryClientInterceptor())})...)
 //line input.go:13
   if err != nil {
     log.Fatal(err)
@@ -35,9 +28,7 @@ func grpcServer() {
     log.Fatal(err)
   }
 
-  s := grpc.NewServer(grpc.EmptyServerOption{},
-//line <generated>:1
-    grpc.StreamInterceptor(__orchestrion_grpctrace.StreamServerInterceptor()), grpc.UnaryInterceptor(__orchestrion_grpctrace.UnaryServerInterceptor()))
+  s := grpc.NewServer(grpc.EmptyServerOption{} /*line <generated>:1*/, grpc.StreamInterceptor(__orchestrion_grpctrace.StreamServerInterceptor()), grpc.UnaryInterceptor(__orchestrion_grpctrace.UnaryServerInterceptor()))
 //line input.go:26
   if err := s.Serve(ln); err != nil {
     log.Fatalf("failed to serve: %v", err)

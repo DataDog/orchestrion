@@ -13,15 +13,10 @@ func NewClient[ReqT, ResT any](
   url string,
   opts ...string,
 ) string {
-  return ""
+//line input.go:10
+  return "" /*line input.go:9*/
 }
 
 func Use(opts ...string) string {
-  return NewClient[Req, Res](1, "u",
-//line <generated>:1
-    __orchestrion_slices.Concat[[]string](__orchestrion_slices.Clone[[]string](
-//line input.go:13
-      opts),
-//line <generated>:1
-      []string{"traced"})...)
+  return NewClient[Req, Res](1, "u" /*line <generated>:1*/, __orchestrion_slices.Concat[[]string](__orchestrion_slices.Clone[[]string]( /*line input.go:13*/ opts) /*line <generated>:1*/, []string{"traced"})...) /*line input.go:13*/
 }

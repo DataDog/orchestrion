@@ -1,9 +1,10 @@
 //line input.go:1:1
 package test
 
-import __orchestrion_time "time"
+import
+//line <generated>:1
+__orchestrion_time /*line input.go:3*/ "time"
 
-//line input.go:5
 type server[time any] struct {
   existing string
 //line <generated>:1

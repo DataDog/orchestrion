@@ -10,7 +10,6 @@ import (
 	"context"
 	"log"
 
-//line samples/client/aws_v2.go:12
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 //line <generated>:1

@@ -2,8 +2,10 @@
 package test
 
 import (
-  opts "example.com/opts"
+//line input.go:4
   "os"
+//line input.go:5
+  opts "example.com/opts"
 //line <generated>:1
   __orchestrion_slices "slices"
 )
@@ -12,11 +14,5 @@ import (
 var _ = os.Getenv
 
 func printAll(args ...opts.Option) {
-  opts.Print(
-//line <generated>:1
-    __orchestrion_slices.Concat[[]opts.Option](__orchestrion_slices.Clone[[]opts.Option](
-//line input.go:11
-      args),
-//line <generated>:1
-      []opts.Option{opts.Option{Name: "traced"}})...)
+  opts.Print( /*line <generated>:1*/ __orchestrion_slices.Concat[[]opts.Option](__orchestrion_slices.Clone[[]opts.Option]( /*line input.go:11*/ args) /*line <generated>:1*/, []opts.Option{opts.Option{Name: "traced"}})...) /*line input.go:11*/
 }

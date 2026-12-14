@@ -441,7 +441,7 @@ func verifyBindings(files []string, captured map[string][]capturedRef, lookup fu
 		// A leading //line directive in the emitted output can remap the parsed positions to a
 		// relative file name, so compare base names; fixture files have unique base names.
 		for _, astFile := range astFiles {
-			if filepath.Base(fset.Position(astFile.Pos()).Filename) == filepath.Base(filename) {
+			if filepath.Base(fset.PositionFor(astFile.Pos(), false).Filename) == filepath.Base(filename) {
 				outAsts = append(outAsts, astFile)
 			}
 		}

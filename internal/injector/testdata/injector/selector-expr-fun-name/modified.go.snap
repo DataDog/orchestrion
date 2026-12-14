@@ -3,7 +3,6 @@ package example
 
 import (
   "context"
-//line input.go:5
   "net/http"
 //line <generated>:1
   __orchestrion_client "github.com/DataDog/dd-trace-go/contrib/net/http/v2/client"

@@ -62,8 +62,13 @@ func AssertFileLineInvariant(t *testing.T, inj Injector, check FileLineCheck) {
 	require.NoError(t, inj.validate(), "invalid injector")
 	aspects := inj.packageFilterAspects(check.Aspects)
 
+	checkFiles := check.Files
+	if len(checkFiles) == 0 {
+		checkFiles = []string{check.Input}
+	}
+
 	fset := token.NewFileSet()
-	files, err := injectparse.NewParser(fset, 1).ParseFiles(ctx, []string{check.Input}, aspects)
+	files, err := injectparse.NewParser(fset, len(checkFiles)).ParseFiles(ctx, checkFiles, aspects)
 	require.NoError(t, err, "failed to parse input file")
 
 	if len(files) == 0 {
@@ -78,7 +83,7 @@ func AssertFileLineInvariant(t *testing.T, inj Injector, check FileLineCheck) {
 	require.NoError(t, err, "failed to type-check input file")
 
 	for _, parsedFile := range files {
-		if len(parsedFile.Aspects) == 0 {
+		if parsedFile.Name != check.Input || len(parsedFile.Aspects) == 0 {
 			continue
 		}
 		assertFileLineInvariant(t, &inj, &lineInvariant{
@@ -98,6 +103,7 @@ func AssertFileLineInvariant(t *testing.T, inj Injector, check FileLineCheck) {
 type FileLineCheck struct {
 	// Input is the path of the injected source file.
 	Input string
+	Files []string
 	// Aspects are the aspects the file was injected with.
 	Aspects []*aspect.Aspect
 	// Written is the bytes of the candidate under test.
@@ -502,7 +508,8 @@ func assertRemovedOriginals(t *testing.T, name string, inv *lineInvariant, dec *
 		// Import management drops unused import specs and their empty declarations.
 		_, isImportSpec := org.(*ast.ImportSpec)
 		decl, isGenDecl := org.(*ast.GenDecl)
-		if isImportSpec || (isGenDecl && decl.Tok == token.IMPORT) {
+		specParent, isSpecParent := parents[org].(*ast.ImportSpec)
+		if isImportSpec || (isGenDecl && decl.Tok == token.IMPORT) || (isSpecParent && specParent.Name == org) {
 			roots = append(roots, fmt.Sprintf("%T@%d", org, fset.PositionFor(org.Pos(), true).Line))
 			continue
 		}

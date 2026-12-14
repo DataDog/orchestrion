@@ -107,6 +107,7 @@ func FormatFile(opts Options) ([]byte, error) {
 	// `go tool cover` and the previous writer do. Without it, code before the first anchor is
 	// attributed to the path the modified file is written to.
 	a.seedBaseDirective()
+	a.seedGeneratedImportDirectives()
 
 	var rendered rendered
 	var err error
@@ -689,6 +690,29 @@ func (a *annotator) seedBaseDirective() {
 	a.saveNodeDecs(a.file)
 	a.file.Decorations().Start.Prepend("//line " + a.filename + ":1:1")
 	a.anchors[anchorKey{node: a.file, token: anchorPos, value: 1}] = true
+}
+
+func (a *annotator) seedGeneratedImportDirectives() {
+	for _, decl := range a.file.Decls {
+		genDecl, ok := decl.(*dst.GenDecl)
+		if !ok || genDecl.Tok != token.IMPORT || !genDecl.Lparen || a.dec.Ast.Nodes[genDecl] == nil {
+			continue
+		}
+		inGenerated := false
+		for _, spec := range genDecl.Specs {
+			if a.dec.Ast.Nodes[spec] != nil {
+				inGenerated = false
+				continue
+			}
+			if inGenerated {
+				continue
+			}
+			inGenerated = true
+			a.saveNodeDecs(spec)
+			appendLineDirective(spec, "//line "+generatedFilename+":1")
+			a.anchors[anchorKey{node: spec, token: anchorGenerated, value: 1}] = true
+		}
+	}
 }
 
 // placeInlineAnchor attaches an inline directive for an owned token. The directive lands on the

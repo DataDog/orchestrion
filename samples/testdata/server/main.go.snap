@@ -7,7 +7,6 @@
 package main
 
 import (
-//line samples/server/main.go:9
 	"io"
 	"log"
 	"net/http"

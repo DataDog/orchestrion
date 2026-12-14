@@ -2,6 +2,7 @@
 package test
 
 import (
+//line input.go:3
   opts "io"
 
 //line <generated>:1
@@ -11,11 +12,5 @@ import (
 
 //line input.go:5
 func tee(ws []opts.Writer) opts.Writer {
-  return opts.MultiWriter(
-//line <generated>:1
-    __orchestrion_slices.Concat[[]opts.Writer](__orchestrion_slices.Clone[[]opts.Writer](
-//line input.go:6
-      ws),
-//line <generated>:1
-      []opts.Writer{__orchestrion_os.Stderr})...)
+  return opts.MultiWriter( /*line <generated>:1*/ __orchestrion_slices.Concat[[]opts.Writer](__orchestrion_slices.Clone[[]opts.Writer]( /*line input.go:6*/ ws) /*line <generated>:1*/, []opts.Writer{__orchestrion_os.Stderr})...) /*line input.go:6*/
 }

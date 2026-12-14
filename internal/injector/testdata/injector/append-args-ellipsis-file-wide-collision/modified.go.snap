@@ -3,7 +3,8 @@ package test
 
 import (
   "fmt"
-  __orchestrion_slices2 "slices"
+//line <generated>:1
+  __orchestrion_slices2 /*line input.go:5*/ "slices"
 )
 
 func helper2(xs []int) bool {
@@ -21,11 +22,5 @@ func helper3(xs []int) bool {
 func printAll(args []any) {
   slices := "shadowed"
   _ = slices
-  fmt.Println(
-//line <generated>:1
-    __orchestrion_slices2.Concat[[]any](__orchestrion_slices2.Clone[[]any](
-//line input.go:23
-      args),
-//line <generated>:1
-      []any{"woven"})...)
+  fmt.Println( /*line <generated>:1*/ __orchestrion_slices2.Concat[[]any](__orchestrion_slices2.Clone[[]any]( /*line input.go:23*/ args) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:23*/
 }

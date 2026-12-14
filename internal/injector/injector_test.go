@@ -245,6 +245,7 @@ func Test(t *testing.T) {
 				require.Empty(t, res, "no file may be modified if input.go is not")
 				injector.AssertFileLineInvariant(t, inj, injector.FileLineCheck{
 					Input:     inputFile,
+					Files:     allFiles,
 					Aspects:   config.Aspects,
 					Written:   []byte(original),
 					WrittenAs: inputFile,
@@ -272,6 +273,7 @@ func Test(t *testing.T) {
 				require.NoError(t, err, "failed to read modified file")
 				injector.AssertFileLineInvariant(t, inj, injector.FileLineCheck{
 					Input:     filename,
+					Files:     allFiles,
 					Aspects:   config.Aspects,
 					Written:   modifiedData,
 					WrittenAs: resFile.Filename,

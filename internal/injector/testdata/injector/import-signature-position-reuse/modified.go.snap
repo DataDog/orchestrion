@@ -9,8 +9,5 @@ import (
 func helper(strings *strings.Replacer) {}
 
 func home() string {
-  return strings. //line <generated>:1
-      ToUpper(
-//line input.go:11
-      os.Getenv("HOME"))
+  return /*line <generated>:1*/ strings.ToUpper( /*line input.go:11*/ os.Getenv("HOME"))
 }

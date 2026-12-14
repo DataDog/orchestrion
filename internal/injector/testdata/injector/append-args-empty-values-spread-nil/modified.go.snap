@@ -11,11 +11,5 @@ func sinkControl(vals ...any) {}
 
 func printAll() {
   sink(nil...)
-  sinkControl(
-//line <generated>:1
-    __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any](
-//line input.go:9
-      nil),
-//line <generated>:1
-      []any{"woven"})...)
+  sinkControl( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:9*/ nil) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:9*/
 }

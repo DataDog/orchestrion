@@ -9,11 +9,5 @@ func Two[A, B any](url string, opts ...B) int { return len(opts) }
 
 func Use() int {
   xs := []string{"a"}
-  return Two[int]("u",
-//line <generated>:1
-    __orchestrion_slices.Concat[[]string](__orchestrion_slices.Clone[[]string](
-//line input.go:7
-      xs),
-//line <generated>:1
-      []string{"z"})...)
+  return Two[int]("u" /*line <generated>:1*/, __orchestrion_slices.Concat[[]string](__orchestrion_slices.Clone[[]string]( /*line input.go:7*/ xs) /*line <generated>:1*/, []string{"z"})...) /*line input.go:7*/
 }

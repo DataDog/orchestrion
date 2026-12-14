@@ -2,7 +2,6 @@
 package test
 
 import (
-//line input.go:4
   "strings"
 //line <generated>:1
   __orchestrion_fmt "fmt"

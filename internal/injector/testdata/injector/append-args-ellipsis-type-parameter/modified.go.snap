@@ -8,11 +8,5 @@ import __orchestrion_slices "slices"
 func sink[T any](vals ...T) {}
 
 func generic[T any](vals []T, extra T) {
-  sink(
-//line <generated>:1
-    __orchestrion_slices.Concat[[]T](__orchestrion_slices.Clone[[]T](
-//line input.go:6
-      vals),
-//line <generated>:1
-      []T{extra})...)
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]T](__orchestrion_slices.Clone[[]T]( /*line input.go:6*/ vals) /*line <generated>:1*/, []T{extra})...) /*line input.go:6*/
 }

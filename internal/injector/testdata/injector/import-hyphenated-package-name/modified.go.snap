@@ -2,8 +2,10 @@
 package test
 
 import (
-  __orchestrion_wire "example.com/wire-format"
+//line input.go:4
   "os"
+//line <generated>:1
+  __orchestrion_wire /*line input.go:5*/ "example.com/wire-format"
 )
 
 func helper(s string) string { return __orchestrion_wire.Wrap(s) }
@@ -11,8 +13,5 @@ func helper(s string) string { return __orchestrion_wire.Wrap(s) }
 func home() string {
   wire := "shadowed"
   _ = wire
-  return __orchestrion_wire. //line <generated>:1
-          Wrap(
-//line input.go:13
-      os.Getenv("HOME"))
+  return /*line <generated>:1*/ __orchestrion_wire.Wrap( /*line input.go:13*/ os.Getenv("HOME"))
 }

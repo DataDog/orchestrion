@@ -9,7 +9,6 @@ package main
 import (
 	"net/http"
 
-//line samples/client/vault.go:11
 	"github.com/hashicorp/vault/api"
 //line <generated>:1
 	__orchestrion_vaulttrace "github.com/DataDog/dd-trace-go/contrib/hashicorp/vault/v2"
