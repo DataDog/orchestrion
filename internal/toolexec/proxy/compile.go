@@ -10,7 +10,9 @@ import (
 	gocontext "context"
 	"errors"
 	"fmt"
+	"go/version"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -70,6 +72,26 @@ type CompileCommand struct {
 }
 
 func (*CompileCommand) Type() CommandType { return CommandTypeCompile }
+
+// ToolchainVersion returns the Go version of the invoked compiler, not the language version
+// selected by -lang or the toolchain that built Orchestrion.
+func (c *CompileCommand) ToolchainVersion(ctx gocontext.Context) (string, error) {
+	var stdout strings.Builder
+	cmd := NewCommand([]string{c.args[0], "-V=full"})
+	if err := RunCommand(ctx, &cmd, func(cmd *exec.Cmd) { cmd.Stdout = &stdout }); err != nil {
+		return "", fmt.Errorf("querying compiler version: %w", err)
+	}
+	fields := strings.Fields(stdout.String())
+	for _, field := range fields {
+		if version.IsValid(field) {
+			return field, nil
+		}
+	}
+	if slices.Contains(fields, "devel") {
+		return "devel", nil
+	}
+	return "", fmt.Errorf("compiler %q returned no Go version: %q", c.args[0], stdout.String())
+}
 
 func (c *CompileCommand) ShowVersion() bool {
 	return c.Flags.ShowVersion

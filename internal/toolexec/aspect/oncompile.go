@@ -110,6 +110,11 @@ func (w Weaver) OnCompile(ctx context.Context, cmd *proxy.CompileCommand) (resEr
 		}
 	}
 
+	toolchainVersion, err := cmd.ToolchainVersion(ctx)
+	if err != nil {
+		return err
+	}
+
 	injector := injector.Injector{
 		RootConfig: map[string]string{"httpmode": "wrap"},
 		Lookup:     imports.Lookup,
@@ -117,9 +122,10 @@ func (w Weaver) OnCompile(ctx context.Context, cmd *proxy.CompileCommand) (resEr
 		// Both signals are required: cmd.TestMain validates the generated source,
 		// while w.isTestMain validates a variant-free ".test" identity; package
 		// names may themselves end in ".test".
-		TestMain:  cmd.TestMain() && w.isTestMain(),
-		ImportMap: imports.PackageFile,
-		GoVersion: cmd.Flags.Lang,
+		TestMain:         cmd.TestMain() && w.isTestMain(),
+		ImportMap:        imports.PackageFile,
+		GoVersion:        cmd.Flags.Lang,
+		ToolchainVersion: toolchainVersion,
 		ModifiedFile: func(file string) string {
 			return filepath.Join(filepath.Dir(cmd.Flags.Output), OrchestrionDirPathElement, cmd.Flags.Package, filepath.Base(file))
 		},

@@ -203,8 +203,8 @@ func assertFileLineInvariant(t *testing.T, inj *Injector, inv *lineInvariant) {
 	assertGeneratedDirectiveEconomy(t, written)
 	inv.genFile = directiveFilename(inv.writtenAs, generatedFilename)
 	inv.outFset = outFset
-	inv.srcNames = lineinfo.LiteralNamesOf(fset, parsedFile.AstFile)
-	inv.outNames = lineinfo.LiteralNamesOf(outFset, outFile)
+	inv.srcNames = lineinfo.LiteralNamesOf(fset, parsedFile.AstFile, inj.ToolchainVersion)
+	inv.outNames = lineinfo.LiteralNamesOf(outFset, outFile, inj.ToolchainVersion)
 	inv.restoredFset = restorer.Fset
 
 	var (

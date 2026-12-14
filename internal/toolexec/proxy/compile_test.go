@@ -9,6 +9,7 @@ import (
 	gocontext "context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/DataDog/orchestrion/internal/injector/aspect/context"
@@ -233,4 +234,42 @@ func TestSetLang(t *testing.T) {
 		require.NoError(t, cmd.SetLang(context.MustParseGoLangVersion("go1.18")))
 		require.Equal(t, args, cmd.Args())
 	})
+}
+
+func TestCompileCommandToolchainVersion(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake compiler requires a POSIX shell")
+	}
+	for _, tc := range []struct {
+		name   string
+		output string
+		want   string
+		fail   bool
+	}{
+		{name: "Go 1.26", output: "compile version go1.26.11", want: "go1.26.11"},
+		{name: "Go 1.27", output: "compile version go1.27.4", want: "go1.27.4"},
+		{name: "development", output: "compile version devel go1.28-abcdef buildID=123", want: "go1.28-abcdef"},
+		{name: "development without version", output: "compile version devel +abc1234 buildID=123", want: "devel"},
+		{name: "malformed", output: "compile version unknown"},
+		{name: "command failure", fail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			compiler := filepath.Join(t.TempDir(), "compile")
+			script := "#!/bin/sh\n[ \"$#\" = 1 ] && [ \"$1\" = -V=full ] || exit 42\n"
+			if tc.fail {
+				script += "exit 1\n"
+			} else {
+				script += "echo '" + tc.output + "'\n"
+			}
+			require.NoError(t, os.WriteFile(compiler, []byte(script), 0o700))
+			cmd := CompileCommand{command: NewCommand([]string{compiler, "-lang=go1.25", "input.go"})}
+			got, err := cmd.ToolchainVersion(t.Context())
+			if tc.want == "" {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.want, got)
+			}
+		})
+	}
 }

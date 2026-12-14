@@ -821,3 +821,71 @@ func TestDeferredCallerInlineDirectiveAfterInputDirective(t *testing.T) {
 		})
 	}
 }
+
+func TestFallbackRenderRelativeDirective(t *testing.T) {
+	for _, toolchain := range []string{"go1.26.11", "go1.27.4"} {
+		t.Run(toolchain, func(t *testing.T) {
+			root := t.TempDir()
+			filename := filepath.Join(root, "src", "input.go")
+			fset := token.NewFileSet()
+			parsed, err := parser.ParseFile(fset, filename, "package p\nfunc f() {\n//line other.go:99\nprintln()\n}\n", parser.ParseComments)
+			require.NoError(t, err)
+			dec := decorator.NewDecorator(fset)
+			file, err := dec.DecorateFile(parsed)
+			require.NoError(t, err)
+			a := newTestAnnotator(t, dec, file)
+			a.filename = filename
+			a.writtenAs = filepath.Join(root, "build", "out.go")
+			a.literalDirectives = keepsLiteralDirectiveNames(toolchain)
+			if a.literalDirectives {
+				a.srcNames = directiveNamesOf(fset, parsed)
+			}
+			out, err := a.fallbackRender()
+			require.NoError(t, err)
+			outFset := token.NewFileSet()
+			outFile, err := parser.ParseFile(outFset, a.writtenAs, out, parser.ParseComments)
+			require.NoError(t, err)
+			pos := outFile.Decls[0].(*ast.FuncDecl).Body.List[0].Pos()
+			got := outFset.Position(pos)
+			wantName := filepath.Join(root, "src", "other.go")
+			if a.literalDirectives {
+				got.Filename = directiveNamesOf(outFset, outFile).NameAt(pos, got.Filename)
+				wantName = "other.go"
+			}
+			assert.Equal(t, wantName, got.Filename, "%s", out)
+			assert.Equal(t, 99, got.Line, "%s", out)
+		})
+	}
+}
+
+func TestMixedToolchainRelativeDirective(t *testing.T) {
+	for _, toolchain := range slices.Compact([]string{"go1.26.11", runtime.Version(), "go1.27.4"}) {
+		t.Run(toolchain, func(t *testing.T) {
+			if toolchain != runtime.Version() {
+				t.Setenv("GOTOOLCHAIN", toolchain)
+				t.Setenv("GOPROXY", "off")
+				if out, err := exec.Command("go", "env", "GOVERSION").CombinedOutput(); err != nil {
+					t.Skipf("alternate toolchain is not cached: %s: %s", err, out)
+				}
+			}
+			output := runWoven(t, deferredCallerSource("//line other.go:99"), func(o *Options) {
+				o.ToolchainVersion = toolchain
+			})
+			if keepsLiteralDirectiveNames(toolchain) {
+				assert.Equal(t, "other.go:99\n", output)
+			} else {
+				assert.Contains(t, output, filepath.Join("src", "other.go")+":99\n")
+			}
+		})
+	}
+}
+
+func TestLiteralNamesOfToolchainVersion(t *testing.T) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "/src/input.go", "package p\n//line other.go:99\nfunc f() {}\n", parser.ParseComments)
+	require.NoError(t, err)
+	pos := file.Decls[0].Pos()
+	name := fset.Position(pos).Filename
+	assert.Equal(t, "other.go", LiteralNamesOf(fset, file, "go1.26.11").NameAt(pos, name))
+	assert.Equal(t, name, LiteralNamesOf(fset, file, "go1.27.4").NameAt(pos, name))
+}

@@ -52,9 +52,9 @@ type Options struct {
 	// Log is the logger to use. It may be nil.
 	Log *zerolog.Logger
 	// ToolchainVersion is the version of the Go toolchain that compiles the woven file, for
-	// example "go1.26.11". When blank, the toolchain that built this binary is assumed, which is
-	// the driving toolchain in `-toolexec` builds. It decides whether relative directive file
-	// names are kept literal, see [annotator.literalDirectives].
+	// example "go1.26.11". When blank, it defaults to the toolchain that built this binary,
+	// which can differ from the invoked compiler. It controls whether relative directive file
+	// names stay literal. See [annotator.literalDirectives].
 	ToolchainVersion string
 }
 
@@ -92,17 +92,9 @@ func FormatFile(opts Options) ([]byte, error) {
 		anchors:     make(map[anchorKey]bool),
 		genFilename: directiveFilename(opts.WrittenAs, generatedFilename),
 	}
-	toolchain := opts.ToolchainVersion
-	if toolchain == "" {
-		toolchain = runtime.Version()
-	}
-	// An unknown or malformed version is treated as new: the literal form is only kept for
-	// toolchains that are known to keep it.
-	a.literalDirectives = version.IsValid(toolchain) && version.Compare(toolchain, "go1.27") < 0
-	if a.literalDirectives {
-		if org, ok := a.dec.Ast.Nodes[a.file].(*ast.File); ok {
-			a.srcNames = directiveNamesOf(a.dec.Fset, org)
-		}
+	a.literalDirectives = keepsLiteralDirectiveNames(opts.ToolchainVersion)
+	if org, ok := a.dec.Ast.Nodes[a.file].(*ast.File); ok {
+		a.srcNames = LiteralNamesOf(a.dec.Fset, org, opts.ToolchainVersion)
 	}
 
 	// Pre-process the AST to bring it closer to canonical go format. This does not affect the
@@ -991,6 +983,9 @@ func parseLineDirectiveComment(text string) (name string, numbers string, ok boo
 // keepsLiteralDirectiveNames reports whether the given toolchain keeps relative directive file
 // names literal instead of resolving them against the containing file's directory.
 func keepsLiteralDirectiveNames(toolchain string) bool {
+	if toolchain == "" {
+		toolchain = runtime.Version()
+	}
 	// An unknown or malformed version is treated as new: the literal form is only kept for
 	// toolchains that are known to keep it.
 	return version.IsValid(toolchain) && version.Compare(toolchain, "go1.27") < 0
@@ -1025,10 +1020,10 @@ func (d LiteralNames) NameAt(pos token.Pos, name string) string {
 }
 
 // LiteralNamesOf lists the directive file names of a parsed file in source order, for the
-// toolchain that built this binary. On toolchains that resolve directive file names against the
-// containing file (Go 1.27 and later) it returns the zero value, whose NameAt is the identity.
-func LiteralNamesOf(fset *token.FileSet, file *ast.File) LiteralNames {
-	if !keepsLiteralDirectiveNames(runtime.Version()) {
+// given toolchain. A blank version selects the toolchain that built this binary. On Go 1.27
+// and later it returns the zero value, whose NameAt is the identity.
+func LiteralNamesOf(fset *token.FileSet, file *ast.File, toolchain string) LiteralNames {
+	if !keepsLiteralDirectiveNames(toolchain) {
 		return LiteralNames{}
 	}
 	return directiveNamesOf(fset, file)

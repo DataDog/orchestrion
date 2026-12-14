@@ -41,6 +41,8 @@ type (
 		// GoVersion is the go runtime version required by this package. If blank, no go runtime compatibility will be
 		// asserted.
 		GoVersion string
+		// ToolchainVersion is the version of the compiler that will compile the modified files.
+		ToolchainVersion string
 		// TestMain must be set to true when injecting into the generated test main package.
 		TestMain bool
 

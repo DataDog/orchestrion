@@ -47,12 +47,13 @@ func (i *Injector) writeModifiedFile(ctx context.Context, decorator *decorator.D
 	// under the path the file is written to, so that the printer cannot change the layout after
 	// the positions were measured.
 	out, err := lineinfo.FormatFile(lineinfo.Options{
-		Decorator:   decorator,
-		File:        file,
-		NewRestorer: i.newRestorer,
-		WrittenAs:   writtenAs,
-		PostProcess: postProcess,
-		Log:         log,
+		Decorator:        decorator,
+		File:             file,
+		NewRestorer:      i.newRestorer,
+		WrittenAs:        writtenAs,
+		PostProcess:      postProcess,
+		Log:              log,
+		ToolchainVersion: i.ToolchainVersion,
 	})
 	if err != nil {
 		return writtenAs, fmt.Errorf("annotating moved nodes in %q: %w", writtenAs, err)
