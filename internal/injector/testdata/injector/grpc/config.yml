@@ -12,7 +12,7 @@ aspects:
           values:
             - imports: &imports
                 grpc: google.golang.org/grpc
-                grpctrace: gopkg.in/DataDog/dd-trace-go.v1/contrib/google.golang.org/grpc
+                grpctrace: github.com/DataDog/dd-trace-go/contrib/google.golang.org/grpc/v2
               template: grpc.WithStreamInterceptor(grpctrace.StreamClientInterceptor())
             - imports: *imports
               template: grpc.WithUnaryInterceptor(grpctrace.UnaryClientInterceptor())
@@ -28,7 +28,7 @@ aspects:
               template: grpc.UnaryInterceptor(grpctrace.UnaryServerInterceptor())
 
 syntheticReferences:
-  gopkg.in/DataDog/dd-trace-go.v1/contrib/google.golang.org/grpc: true
+  github.com/DataDog/dd-trace-go/contrib/google.golang.org/grpc/v2: true
 
 code: |-
   package test
