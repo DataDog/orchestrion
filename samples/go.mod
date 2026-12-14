@@ -123,6 +123,7 @@ require (
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/aerospike/aerospike-client-go/v7 v7.10.2 // indirect
 	github.com/agnivade/levenshtein v1.2.2 // indirect
+	github.com/anchore/ar v0.0.0-20261211142333-3987d8d4c456 // indirect
 	github.com/antithesishq/antithesis-sdk-go v0.9.0 // indirect
 	github.com/aws/aws-lambda-go v1.46.0 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.27 // indirect

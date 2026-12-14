@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/anchore/ar"
 )
 
 // ErrNoFingerprint reports an archive without compiler export-data identity.
@@ -47,7 +49,10 @@ func Fingerprint(filename string) (string, error) {
 	}
 	defer file.Close()
 
-	rd := NewReader(file)
+	rd, err := ar.NewReader(file)
+	if err != nil {
+		return "", fmt.Errorf("reading Go archive %q: %w", filename, err)
+	}
 	for {
 		hdr, err := rd.Next()
 		if errors.Is(err, io.EOF) {

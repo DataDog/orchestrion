@@ -16,8 +16,8 @@ import (
 	"strings"
 
 	"github.com/DataDog/dd-trace-go/v2/ddtrace/tracer"
-	goarchive "github.com/DataDog/orchestrion/internal/toolexec/archive"
 	"github.com/DataDog/orchestrion/internal/toolexec/importcfg"
+	"github.com/anchore/ar"
 	"github.com/rs/zerolog"
 )
 
@@ -267,7 +267,10 @@ func readArchiveData(archive string, entry string) (rc io.ReadCloser, err error)
 		err = errors.Join(err, file.Close())
 	}()
 
-	rd := goarchive.NewReader(file)
+	rd, err := ar.NewReader(file)
+	if err != nil {
+		return nil, fmt.Errorf("reading archive: %w", err)
+	}
 	for {
 		hdr, err := rd.Next()
 		if errors.Is(err, io.EOF) {
@@ -295,6 +298,6 @@ func (l *LinkDeps) MarshalZerologArray(a *zerolog.Array) {
 }
 
 type arReadCloser struct {
-	*goarchive.Reader
+	*ar.Reader
 	io.Closer
 }
