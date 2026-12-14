@@ -1,0 +1,16 @@
+%YAML 1.1
+---
+aspects:
+  - join-point:
+      function-call: append
+    advice:
+      - wrap-expression:
+          template: '{{ .AST.Copy }}'
+
+code: |-
+  package test
+
+  func home() string {
+    append := func(s string) string { return s }
+    return append("x")
+  }

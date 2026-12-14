@@ -1,0 +1,23 @@
+//line input.go:1:1
+package test
+
+import (
+  "os"
+  __orchestrion_strings "strings"
+)
+
+func helper(s string) string { return __orchestrion_strings.ToLower(s) }
+
+func other() string { return __orchestrion_strings.ToUpper("x") }
+
+func home() string {
+  append := func(s string) string { return s }
+  return append(
+//line <generated>:1
+    __orchestrion_strings.ToUpper(
+//line input.go:14
+      os.Getenv("HOME")))
+}
+
+//line <generated>:1
+type Reader int

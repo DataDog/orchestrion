@@ -1,0 +1,8 @@
+//line input.go:1:1
+package test
+
+func home() string {
+  append := func(s string) string { return s }
+  return append(//line <generated>:1
+  "x")
+}
