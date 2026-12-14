@@ -778,7 +778,7 @@ func TestDeferredCallerRelativeDirectiveMatchesPlainBuild(t *testing.T) {
 	if version.Compare(runtime.Version(), "go1.27") < 0 {
 		assert.Equal(t, "other.go:99\n", output)
 	} else {
-		assert.Contains(t, output, filepath.Join("src", "other.go")+":99\n")
+		assert.Contains(t, output, "src/other.go:99\n")
 	}
 }
 
@@ -874,7 +874,7 @@ func TestMixedToolchainRelativeDirective(t *testing.T) {
 			if keepsLiteralDirectiveNames(toolchain) {
 				assert.Equal(t, "other.go:99\n", output)
 			} else {
-				assert.Contains(t, output, filepath.Join("src", "other.go")+":99\n")
+				assert.Contains(t, output, "src/other.go:99\n")
 			}
 		})
 	}
