@@ -22,11 +22,15 @@ jobs:
           # will bail out if it encounters a "candidate" that requires a newer release.
           go-version: stable
           cache-dependency-path: '**/go.mod'
-      - name: Determine latest github.com/DataDog/dd-trace-go/v2 version
+      # Resolve one target across all modules instead of using per-module "@upgrade", so every
+      # module stays aligned when any module pins a newer release candidate. Asking "go get" for
+      # an older stable release downgrades a pinned candidate and breaks the module graph.
+      - name: Determine target github.com/DataDog/dd-trace-go/v2 version
         id: dd-trace-go
         run: |-
           set -euo pipefail
-          version=$(go list -f '{{range .Versions}}{{.}}{{"\n"}}{{end}}' -m -versions github.com/DataDog/dd-trace-go/v2 | grep -v '-' | tail -n 1)
+          version="$(./_tools/dd-trace-go-version.sh)"
+          echo "Target github.com/DataDog/dd-trace-go/v2 version: ${version}"
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
       # Passing "go@<version>" to "go get -u" ensures no dependencies get upgraded to a release that
       # does not support that specific go release. We do `go get -u` everywhere first, and then
