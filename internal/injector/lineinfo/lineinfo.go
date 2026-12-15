@@ -1061,7 +1061,7 @@ func (d LiteralNames) ResolveAt(pos token.Pos, name string, inputPath string) st
 		}
 		return directiveFilename(inputPath, raw)
 	}
-	if !filepath.IsAbs(name) && inputPath != "" {
+	if name != "" && !filepath.IsAbs(name) && inputPath != "" {
 		return directiveFilename(inputPath, name)
 	}
 	return name
@@ -1098,11 +1098,14 @@ func directiveNamesOf(fset *token.FileSet, file *ast.File) LiteralNames {
 	out := LiteralNames{literal: true}
 	for _, group := range file.Comments {
 		for _, comment := range group.List {
-			name, _, ok := parseLineDirectiveComment(comment.Text)
+			name, numbers, ok := parseLineDirectiveComment(comment.Text)
 			if !ok {
 				continue
 			}
 			if !strings.HasPrefix(comment.Text, "/*line ") && fset.PositionFor(comment.Pos(), false).Column != 1 {
+				continue
+			}
+			if name == "" && strings.Count(numbers, ":") == 2 {
 				continue
 			}
 			out.positions = append(out.positions, comment.Pos())

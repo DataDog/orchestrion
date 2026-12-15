@@ -1042,9 +1042,11 @@ func TestConsumedLeadingDirectiveWithLaterRelativeDirectiveMatchesPlainBuild(t *
 		"import (\"fmt\"; \"runtime\"; \"strconv\")\n" +
 		"func report() { _, file, line, _ := runtime.Caller(1); fmt.Println(file + \":\" + strconv.Itoa(line)) }\n" +
 		"func f1() { report() }\n" +
-		"//line other.go:99\n" +
+		"//line inherited.go:99\n" +
 		"func f2() { report() }\n" +
-		"func main() { f1(); f2() }\n"
+		"//line :120:1\n" +
+		"func f3() { report() }\n" +
+		"func main() { f1(); f2(); f3() }\n"
 	fullSource := "//line sub/orig.go:1:1\n" + body
 	require.NoError(t, os.MkdirAll(probeDir, 0o755))
 	require.NoError(t, os.WriteFile(inputPath, []byte(fullSource), 0o600))
@@ -1058,7 +1060,7 @@ func TestConsumedLeadingDirectiveWithLaterRelativeDirectiveMatchesPlainBuild(t *
 	dec := decorator.NewDecorator(fset)
 	file, err := dec.DecorateFile(parsed)
 	require.NoError(t, err)
-	for _, idx := range []int{2, 3} {
+	for _, idx := range []int{2, 3, 4} {
 		fn := file.Decls[idx].(*dst.FuncDecl)
 		fn.Body.List = append([]dst.Stmt{&dst.ExprStmt{X: &dst.CallExpr{Fun: dst.NewIdent("println")}}}, fn.Body.List...)
 	}
@@ -1080,10 +1082,12 @@ func TestConsumedLeadingDirectiveWithLaterRelativeDirectiveMatchesPlainBuild(t *
 	require.NoError(t, err, "woven build must run:\n%s", out)
 	assert.Equal(t, string(plainOutput), string(wovenOutput), "woven positions must match plain build:\n%s", out)
 	if keepsLiteralDirectiveNames("") {
-		assert.Equal(t, "sub/orig.go:4\nother.go:99\n", string(wovenOutput))
+		assert.Equal(t, "sub/orig.go:4\ninherited.go:99\ninherited.go:120\n", string(wovenOutput))
 	} else {
 		assert.Equal(t,
-			filepath.Join(probeDir, "sub", "orig.go")+":4\n"+filepath.Join(probeDir, "other.go")+":99\n",
+			filepath.ToSlash(filepath.Join(probeDir, "sub", "orig.go"))+":4\n"+
+				filepath.ToSlash(filepath.Join(probeDir, "inherited.go"))+":99\n"+
+				filepath.ToSlash(filepath.Join(probeDir, "inherited.go"))+":120\n",
 			string(wovenOutput),
 		)
 	}
