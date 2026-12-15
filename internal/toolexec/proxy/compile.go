@@ -22,7 +22,7 @@ import (
 	"github.com/DataDog/orchestrion/internal/jobserver/pkgs"
 	"github.com/DataDog/orchestrion/internal/toolexec/aspect/linkdeps"
 	"github.com/DataDog/orchestrion/internal/toolexec/importcfg"
-	"github.com/blakesmith/ar"
+	"github.com/anchore/ar"
 	"github.com/rs/zerolog"
 )
 

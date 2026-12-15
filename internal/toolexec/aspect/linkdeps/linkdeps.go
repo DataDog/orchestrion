@@ -17,7 +17,7 @@ import (
 
 	"github.com/DataDog/dd-trace-go/v2/ddtrace/tracer"
 	"github.com/DataDog/orchestrion/internal/toolexec/importcfg"
-	"github.com/blakesmith/ar"
+	"github.com/anchore/ar"
 	"github.com/rs/zerolog"
 )
 
@@ -267,7 +267,10 @@ func readArchiveData(archive string, entry string) (rc io.ReadCloser, err error)
 		err = errors.Join(err, file.Close())
 	}()
 
-	rd := ar.NewReader(file)
+	rd, err := ar.NewReader(file)
+	if err != nil {
+		return nil, fmt.Errorf("reading archive: %w", err)
+	}
 	for {
 		hdr, err := rd.Next()
 		if errors.Is(err, io.EOF) {

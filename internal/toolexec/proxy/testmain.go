@@ -7,7 +7,6 @@ package proxy
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,7 +18,7 @@ import (
 	"strings"
 
 	goarchive "github.com/DataDog/orchestrion/internal/toolexec/archive"
-	"github.com/blakesmith/ar"
+	"github.com/anchore/ar"
 )
 
 const (
@@ -144,20 +143,14 @@ func readTestMain(filename string) (TestMainInfo, bool, error) {
 	}
 	defer file.Close()
 
-	magic := make([]byte, len("!<arch>\n"))
-	if _, err := io.ReadFull(file, magic); errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+	rd, err := ar.NewReader(file)
+	if errors.Is(err, ar.ErrBadMagicHeader) {
+		// Not an archive, so it has no test-main metadata.
 		return TestMainInfo{}, false, nil
-	} else if err != nil {
+	}
+	if err != nil {
 		return TestMainInfo{}, false, fmt.Errorf("reading link input %q: %w", filename, err)
 	}
-	if !bytes.Equal(magic, []byte("!<arch>\n")) {
-		return TestMainInfo{}, false, nil
-	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return TestMainInfo{}, false, fmt.Errorf("rewinding link input %q: %w", filename, err)
-	}
-
-	rd := ar.NewReader(file)
 	for {
 		hdr, err := rd.Next()
 		if errors.Is(err, io.EOF) {
