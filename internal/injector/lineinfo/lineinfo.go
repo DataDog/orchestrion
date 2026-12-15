@@ -1040,9 +1040,26 @@ type LiteralNames struct {
 	names     []string
 }
 
+func (d LiteralNames) directiveAt(pos token.Pos) (string, bool) {
+	i, found := slices.BinarySearch(d.positions, pos)
+	if !found {
+		if i == 0 {
+			return "", false
+		}
+		i--
+	}
+	return d.names[i], true
+}
+
 func (d LiteralNames) ResolveAt(pos token.Pos, name string, inputPath string) string {
 	if d.literal {
 		return d.NameAt(pos, name)
+	}
+	if raw, ok := d.directiveAt(pos); ok && raw != "" {
+		if filepath.IsAbs(raw) || inputPath == "" {
+			return raw
+		}
+		return directiveFilename(inputPath, raw)
 	}
 	if !filepath.IsAbs(name) && inputPath != "" {
 		return directiveFilename(inputPath, name)
@@ -1054,27 +1071,23 @@ func (d LiteralNames) ResolveAt(pos token.Pos, name string, inputPath string) st
 // the last directive at or before it, or name when no directive governs it (or when an empty-name
 // directive such as `//line :10` resets to the containing file).
 func (d LiteralNames) NameAt(pos token.Pos, name string) string {
-	i, found := slices.BinarySearch(d.positions, pos)
-	if !found {
-		if i == 0 {
-			return name
-		}
-		i--
-	}
-	if d.names[i] == "" {
+	if !d.literal {
 		return name
 	}
-	return d.names[i]
+	if raw, ok := d.directiveAt(pos); ok && raw != "" {
+		return raw
+	}
+	return name
 }
 
 // LiteralNamesOf lists the directive file names of a parsed file in source order, for the
 // given toolchain. A blank version selects the toolchain that built this binary. On Go 1.27
-// and later it returns the zero value, whose NameAt is the identity.
+// and later, NameAt is the identity while ResolveAt rebases relative directives against the
+// physical input file path.
 func LiteralNamesOf(fset *token.FileSet, file *ast.File, toolchain string) LiteralNames {
-	if !keepsLiteralDirectiveNames(toolchain) {
-		return LiteralNames{}
-	}
-	return directiveNamesOf(fset, file)
+	out := directiveNamesOf(fset, file)
+	out.literal = keepsLiteralDirectiveNames(toolchain)
+	return out
 }
 
 // directiveNamesOf lists the directive file names of a parsed file in source order, including

@@ -835,11 +835,10 @@ func TestFallbackRenderRelativeDirective(t *testing.T) {
 			require.NoError(t, err)
 			a := newTestAnnotator(t, dec, file)
 			a.filename = filename
+			a.inputPath = filename
 			a.writtenAs = filepath.Join(root, "build", "out.go")
 			a.literalDirectives = keepsLiteralDirectiveNames(toolchain)
-			if a.literalDirectives {
-				a.srcNames = directiveNamesOf(fset, parsed)
-			}
+			a.srcNames = LiteralNamesOf(fset, parsed, toolchain)
 			out, err := a.fallbackRender()
 			require.NoError(t, err)
 			outFset := token.NewFileSet()
@@ -854,6 +853,49 @@ func TestFallbackRenderRelativeDirective(t *testing.T) {
 			}
 			assert.Equal(t, wantName, got.Filename, "%s", out)
 			assert.Equal(t, 99, got.Line, "%s", out)
+		})
+	}
+}
+
+func TestFallbackRenderConsumedRelativeLeadingDirective(t *testing.T) {
+	for _, toolchain := range []string{"go1.26.11", "go1.27.4"} {
+		t.Run(toolchain, func(t *testing.T) {
+			root := t.TempDir()
+			inputPath := filepath.Join(root, "probe", "input.go")
+			fset := token.NewFileSet()
+			parsed, err := parser.ParseFile(fset, "sub/orig.go", "package p\n\nfunc f1() { println() }\n//line other.go:99\nfunc f2() { println() }\n", parser.ParseComments)
+			require.NoError(t, err)
+			dec := decorator.NewDecorator(fset)
+			file, err := dec.DecorateFile(parsed)
+			require.NoError(t, err)
+			a := newTestAnnotator(t, dec, file)
+			a.filename = "sub/orig.go"
+			a.inputPath = inputPath
+			a.writtenAs = filepath.Join(root, "build", "out.go")
+			a.literalDirectives = keepsLiteralDirectiveNames(toolchain)
+			a.srcNames = LiteralNamesOf(fset, parsed, toolchain)
+			out, err := a.fallbackRender()
+			require.NoError(t, err)
+			outFset := token.NewFileSet()
+			outFile, err := parser.ParseFile(outFset, a.writtenAs, out, parser.ParseComments)
+			require.NoError(t, err)
+			names := LiteralNamesOf(outFset, outFile, toolchain)
+
+			pos1 := outFile.Decls[0].(*ast.FuncDecl).Body.List[0].Pos()
+			got1 := outFset.Position(pos1)
+			got1.Filename = names.NameAt(pos1, got1.Filename)
+			pos2 := outFile.Decls[1].(*ast.FuncDecl).Body.List[0].Pos()
+			got2 := outFset.Position(pos2)
+			got2.Filename = names.NameAt(pos2, got2.Filename)
+
+			want1, want2 := filepath.Join(root, "probe", "sub", "orig.go"), filepath.Join(root, "probe", "other.go")
+			if a.literalDirectives {
+				want1, want2 = "sub/orig.go", "other.go"
+			}
+			assert.Equal(t, want1, got1.Filename, "%s", out)
+			assert.Equal(t, 3, got1.Line, "%s", out)
+			assert.Equal(t, want2, got2.Filename, "%s", out)
+			assert.Equal(t, 99, got2.Line, "%s", out)
 		})
 	}
 }
@@ -989,5 +1031,60 @@ func TestConsumedRelativeBaseDirective(t *testing.T) {
 			rbrace := outFset.PositionFor(outFn.Body.Rbrace, true)
 			assert.Equal(t, 3, rbrace.Line)
 		})
+	}
+}
+
+func TestConsumedLeadingDirectiveWithLaterRelativeDirectiveMatchesPlainBuild(t *testing.T) {
+	root := t.TempDir()
+	probeDir := filepath.Join(root, "probe")
+	inputPath := filepath.Join(probeDir, "main.go")
+	body := "package main\n" +
+		"import (\"fmt\"; \"runtime\"; \"strconv\")\n" +
+		"func report() { _, file, line, _ := runtime.Caller(1); fmt.Println(file + \":\" + strconv.Itoa(line)) }\n" +
+		"func f1() { report() }\n" +
+		"//line other.go:99\n" +
+		"func f2() { report() }\n" +
+		"func main() { f1(); f2() }\n"
+	fullSource := "//line sub/orig.go:1:1\n" + body
+	require.NoError(t, os.MkdirAll(probeDir, 0o755))
+	require.NoError(t, os.WriteFile(inputPath, []byte(fullSource), 0o600))
+
+	plainOutput, err := exec.Command("go", "run", inputPath).Output()
+	require.NoError(t, err, "plain build must run")
+
+	fset := token.NewFileSet()
+	parsed, err := parser.ParseFile(fset, "sub/orig.go", body, parser.ParseComments)
+	require.NoError(t, err)
+	dec := decorator.NewDecorator(fset)
+	file, err := dec.DecorateFile(parsed)
+	require.NoError(t, err)
+	for _, idx := range []int{2, 3} {
+		fn := file.Decls[idx].(*dst.FuncDecl)
+		fn.Body.List = append([]dst.Stmt{&dst.ExprStmt{X: &dst.CallExpr{Fun: dst.NewIdent("println")}}}, fn.Body.List...)
+	}
+
+	writtenAs := filepath.Join(root, "build", "main.go")
+	out, err := FormatFile(Options{
+		Decorator:   dec,
+		File:        file,
+		NewRestorer: newTestAnnotator(t, dec, file).newRestorer,
+		WrittenAs:   writtenAs,
+		PostProcess: postProcessTest,
+		InputPath:   inputPath,
+	})
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Dir(writtenAs), 0o755))
+	require.NoError(t, os.WriteFile(writtenAs, out, 0o600))
+
+	wovenOutput, err := exec.Command("go", "run", writtenAs).Output()
+	require.NoError(t, err, "woven build must run:\n%s", out)
+	assert.Equal(t, string(plainOutput), string(wovenOutput), "woven positions must match plain build:\n%s", out)
+	if keepsLiteralDirectiveNames("") {
+		assert.Equal(t, "sub/orig.go:4\nother.go:99\n", string(wovenOutput))
+	} else {
+		assert.Equal(t,
+			filepath.Join(probeDir, "sub", "orig.go")+":4\n"+filepath.Join(probeDir, "other.go")+":99\n",
+			string(wovenOutput),
+		)
 	}
 }

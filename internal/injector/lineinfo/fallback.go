@@ -114,7 +114,7 @@ func (v *fallbackVisitor) Visit(node ast.Node) ast.Visitor {
 	var adjLine int
 	if orgNode := v.dec.Ast.Nodes[dstNode]; orgNode != nil {
 		adjPos := v.dec.Fset.Position(orgNode.Pos())
-		adjPosition, adjLine = v.annotator.srcNames.NameAt(orgNode.Pos(), adjPos.Filename), adjPos.Line
+		adjPosition, adjLine = v.annotator.srcNames.ResolveAt(orgNode.Pos(), adjPos.Filename, v.annotator.inputPath), adjPos.Line
 	}
 
 	if adjPosition == "" {
