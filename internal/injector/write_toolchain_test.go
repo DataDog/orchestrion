@@ -52,7 +52,7 @@ func TestWriteModifiedFileCompilerToolchainVersion(t *testing.T) {
 				restorerResolver: &lookupResolver{},
 				ModifiedFile:     func(string) string { return filepath.Join(root, "build", "out.go") },
 			}
-			writtenAs, err := inj.writeModifiedFile(t.Context(), dec, file)
+			writtenAs, err := inj.writeModifiedFile(t.Context(), filename, dec, file)
 			require.NoError(t, err)
 			outFset := token.NewFileSet()
 			outFile, err := parser.ParseFile(outFset, writtenAs, nil, parser.ParseComments)

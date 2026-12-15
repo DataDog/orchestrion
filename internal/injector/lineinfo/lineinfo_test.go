@@ -924,3 +924,70 @@ func TestGeneratedImportsNoRedundantDirective(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(string(out), "//line <generated>:1"), "consecutive generated imports must share one generated directive:\n%s", out)
 	assert.NotContains(t, string(out), "//line input.go:6", "original import must not drift:\n%s", out)
 }
+
+func TestConsumedRelativeBaseDirective(t *testing.T) {
+	root := t.TempDir()
+	inputPath := filepath.Join(root, "src", "input.go")
+	for _, tc := range []struct {
+		name      string
+		toolchain string
+		writtenAs string
+		wantFile  string
+	}{
+		{
+			name:      "go1.26 keeps consumed relative directive literal",
+			toolchain: "go1.26.11",
+			writtenAs: filepath.Join(root, "build", "input.edited.go"),
+			wantFile:  "orig.go",
+		},
+		{
+			name:      "go1.27 rebases consumed relative directive across build dir",
+			toolchain: "go1.27.4",
+			writtenAs: filepath.Join(root, "build", "input.edited.go"),
+			wantFile:  filepath.Join(root, "src", "orig.go"),
+		},
+		{
+			name:      "go1.27 stabilizes consumed relative directive in same dir",
+			toolchain: "go1.27.4",
+			writtenAs: filepath.Join(root, "src", "input.edited.go"),
+			wantFile:  filepath.Join(root, "src", "orig.go"),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fset := token.NewFileSet()
+			parsed, err := parser.ParseFile(fset, "orig.go", "package p\n\nfunc f() { println() }\n", parser.ParseComments)
+			require.NoError(t, err)
+			dec := decorator.NewDecorator(fset)
+			file, err := dec.DecorateFile(parsed)
+			require.NoError(t, err)
+			fn := file.Decls[0].(*dst.FuncDecl)
+			fn.Body.List = append([]dst.Stmt{&dst.ExprStmt{X: &dst.CallExpr{Fun: dst.NewIdent("println")}}}, fn.Body.List...)
+
+			out, err := FormatFile(Options{
+				Decorator: dec,
+				File:      file,
+				NewRestorer: func(name string) *decorator.FileRestorer {
+					return &decorator.FileRestorer{Restorer: decorator.NewRestorer(), Name: name}
+				},
+				WrittenAs:        tc.writtenAs,
+				PostProcess:      postProcessTest,
+				ToolchainVersion: tc.toolchain,
+				InputPath:        inputPath,
+			})
+			require.NoError(t, err)
+
+			outFset := token.NewFileSet()
+			outFile, err := parser.ParseFile(outFset, tc.writtenAs, out, parser.ParseComments)
+			require.NoError(t, err)
+			names := LiteralNamesOf(outFset, outFile, tc.toolchain)
+			outFn := outFile.Decls[0].(*ast.FuncDecl)
+			pos := outFn.Body.List[1].Pos()
+			got := outFset.PositionFor(pos, true)
+			got.Filename = names.NameAt(pos, got.Filename)
+			assert.Equal(t, tc.wantFile, got.Filename)
+			assert.Equal(t, 3, got.Line)
+			rbrace := outFset.PositionFor(outFn.Body.Rbrace, true)
+			assert.Equal(t, 3, rbrace.Line)
+		})
+	}
+}

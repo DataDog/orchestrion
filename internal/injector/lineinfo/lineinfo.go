@@ -56,6 +56,7 @@ type Options struct {
 	// which can differ from the invoked compiler. It controls whether relative directive file
 	// names stay literal. See [annotator.literalDirectives].
 	ToolchainVersion string
+	InputPath        string
 }
 
 // FormatFile produces the final formatted bytes of a modified [dst.File], with `//line` directives
@@ -86,11 +87,15 @@ func FormatFile(opts Options) ([]byte, error) {
 		dec:         opts.Decorator,
 		file:        opts.File,
 		filename:    opts.Decorator.Filenames[opts.File],
+		inputPath:   opts.InputPath,
 		writtenAs:   opts.WrittenAs,
 		newRestorer: opts.NewRestorer,
 		postProcess: opts.PostProcess,
 		anchors:     make(map[anchorKey]bool),
 		genFilename: directiveFilename(opts.WrittenAs, generatedFilename),
+	}
+	if a.inputPath == "" {
+		a.inputPath = a.filename
 	}
 	a.literalDirectives = keepsLiteralDirectiveNames(opts.ToolchainVersion)
 	if org, ok := a.dec.Ast.Nodes[a.file].(*ast.File); ok {
@@ -225,6 +230,7 @@ type annotator struct {
 	outNames    LiteralNames
 	file        *dst.File
 	filename    string
+	inputPath   string
 	writtenAs   string
 	newRestorer func(string) *decorator.FileRestorer
 	postProcess func([]byte) []byte
@@ -378,8 +384,8 @@ func (a *annotator) inspect(r rendered, all bool) ([]anchorNeed, error) {
 			// covered by the token gate below.
 			want := a.dec.Fset.PositionFor(org.Pos(), true)
 			got := outFset.PositionFor(pair.printed.Pos(), true)
+			want.Filename = a.srcNames.ResolveAt(org.Pos(), want.Filename, a.inputPath)
 			if a.literalDirectives {
-				want.Filename = a.srcNames.NameAt(org.Pos(), want.Filename)
 				got.Filename = a.outNames.NameAt(pair.printed.Pos(), got.Filename)
 			}
 			if !firstTokenGenerated(pair.printed, resolveOriginal, delegatingChild) &&
@@ -527,8 +533,8 @@ type tokenPositions struct {
 func (a *annotator) tokenNeed(dstNode dst.Node, all bool, pos tokenPositions, kind anchorToken) []anchorNeed {
 	want := a.dec.Fset.PositionFor(pos.want, true)
 	got := a.outFset.PositionFor(pos.printed, true)
+	want.Filename = a.srcNames.ResolveAt(pos.want, want.Filename, a.inputPath)
 	if a.literalDirectives {
-		want.Filename = a.srcNames.NameAt(pos.want, want.Filename)
 		got.Filename = a.outNames.NameAt(pos.printed, got.Filename)
 	}
 	if !all && want.Filename == got.Filename && want.Line == got.Line {
@@ -683,12 +689,19 @@ func appendLineDirective(node dst.Node, directive string) {
 // seedBaseDirective prepends the file-start base directive to the file. It is emitted even when
 // nothing else drifted, so code without an anchor maps to the source file, not to the path the
 // modified file is written to.
+func (a *annotator) baseFilename() string {
+	if a.literalDirectives || filepath.IsAbs(a.filename) || a.inputPath == a.filename {
+		return a.filename
+	}
+	return a.directiveName(directiveFilename(a.inputPath, a.filename))
+}
+
 func (a *annotator) seedBaseDirective() {
 	if a.anchors[anchorKey{node: a.file, token: anchorPos, value: 1}] {
 		return
 	}
 	a.saveNodeDecs(a.file)
-	a.file.Decorations().Start.Prepend("//line " + a.filename + ":1:1")
+	a.file.Decorations().Start.Prepend("//line " + a.baseFilename() + ":1:1")
 	a.anchors[anchorKey{node: a.file, token: anchorPos, value: 1}] = true
 }
 
@@ -791,7 +804,7 @@ func (a *annotator) resolveInputDirective(decoration string) string {
 		return decoration
 	}
 	block := strings.HasPrefix(decoration, "/*line ")
-	resolved := decoration[:7] + a.directiveName(directiveFilename(a.filename, name)) + numbers
+	resolved := decoration[:7] + a.directiveName(directiveFilename(a.inputPath, name)) + numbers
 	if block {
 		resolved += "*/"
 	}
@@ -864,7 +877,7 @@ func (a *annotator) degradedOutput(cause error, log *zerolog.Logger) ([]byte, er
 	}
 	log.Debug().Err(cause).Str("path", a.filename).
 		Msg("line information verification failed, keeping a measurement-free annotation")
-	base := "//line " + a.filename + ":1:1\n"
+	base := "//line " + a.baseFilename() + ":1:1\n"
 	return append([]byte(base), out...), nil
 }
 
@@ -1022,8 +1035,19 @@ func keepsLiteralDirectiveNames(toolchain string) bool {
 // back to the literal name before they are compared or written. Absolute names are recorded the
 // same by the parser and the compiler alike.
 type LiteralNames struct {
+	literal   bool
 	positions []token.Pos
 	names     []string
+}
+
+func (d LiteralNames) ResolveAt(pos token.Pos, name string, inputPath string) string {
+	if d.literal {
+		return d.NameAt(pos, name)
+	}
+	if !filepath.IsAbs(name) && inputPath != "" {
+		return directiveFilename(inputPath, name)
+	}
+	return name
 }
 
 // NameAt returns the file name the target toolchain records at the given position: the name of
@@ -1058,7 +1082,7 @@ func LiteralNamesOf(fset *token.FileSet, file *ast.File, toolchain string) Liter
 // only take effect in column one, checked on the unadjusted position: the adjusted position of a
 // directive comment reflects the directives before it.
 func directiveNamesOf(fset *token.FileSet, file *ast.File) LiteralNames {
-	var out LiteralNames
+	out := LiteralNames{literal: true}
 	for _, group := range file.Comments {
 		for _, comment := range group.List {
 			name, _, ok := parseLineDirectiveComment(comment.Text)

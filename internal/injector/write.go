@@ -25,7 +25,7 @@ type restoreCaptureContextKey struct{}
 
 // writeModifiedFile writes the modified file to disk after having restored it to Go source code,
 // and returns the path to the modified file.
-func (i *Injector) writeModifiedFile(ctx context.Context, decorator *decorator.Decorator, file *dst.File) (string, error) {
+func (i *Injector) writeModifiedFile(ctx context.Context, inputPath string, decorator *decorator.Decorator, file *dst.File) (string, error) {
 	log := zerolog.Ctx(ctx)
 
 	filename := decorator.Filenames[file]
@@ -54,6 +54,7 @@ func (i *Injector) writeModifiedFile(ctx context.Context, decorator *decorator.D
 		PostProcess:      postProcess,
 		Log:              log,
 		ToolchainVersion: i.ToolchainVersion,
+		InputPath:        inputPath,
 	})
 	if err != nil {
 		return writtenAs, fmt.Errorf("annotating moved nodes in %q: %w", writtenAs, err)

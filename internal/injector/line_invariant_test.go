@@ -160,7 +160,7 @@ func assertFileLineInvariant(t *testing.T, inj *Injector, inv *lineInvariant) {
 	dstFile, err := dec.DecorateFile(parsedFile.AstFile)
 	require.NoError(t, err, "failed to decorate input file")
 
-	res, err := inj.injectFile(t.Context(), dec, dstFile, checked, parsedFile.Aspects)
+	res, err := inj.injectFile(t.Context(), parsedFile, dec, dstFile, checked)
 	require.NoError(t, err, "failed to inject file")
 
 	if !res.Modified {
@@ -292,7 +292,7 @@ func gateOriginalPosition(t *testing.T, inv *lineInvariant, org ast.Node, restor
 		// wrapped): its position legitimately maps to generated code.
 		return
 	}
-	want.Filename = inv.srcNames.NameAt(org.Pos(), want.Filename)
+	want.Filename = inv.srcNames.ResolveAt(org.Pos(), want.Filename, inv.input)
 	got.Filename = inv.outNames.NameAt(printed.Pos(), got.Filename)
 	if want.Filename != got.Filename || want.Line != got.Line {
 		assert.Failf(t, "original node changed effective position",
@@ -310,7 +310,7 @@ func gateOwnedTokens(t *testing.T, inv *lineInvariant, org ast.Node, printed ast
 	gate := func(what string, wantPos, gotPos token.Pos) {
 		want := inv.fset.PositionFor(wantPos, true)
 		got := inv.outFset.PositionFor(gotPos, true)
-		want.Filename = inv.srcNames.NameAt(wantPos, want.Filename)
+		want.Filename = inv.srcNames.ResolveAt(wantPos, want.Filename, inv.input)
 		got.Filename = inv.outNames.NameAt(gotPos, got.Filename)
 		if want.Filename != got.Filename || want.Line != got.Line {
 			assert.Failf(t, "owned token changed effective line",

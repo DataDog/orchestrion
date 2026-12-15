@@ -105,7 +105,7 @@ func BenchmarkWriteStepLargeFile(b *testing.B) {
 		dec, dstFile := benchPipeline(b, input, &inj, aspects)
 		b.StartTimer()
 
-		if _, err := inj.writeModifiedFile(context.Background(), dec, dstFile); err != nil {
+		if _, err := inj.writeModifiedFile(context.Background(), input, dec, dstFile); err != nil {
 			b.Fatal(err)
 		}
 	}
