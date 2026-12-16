@@ -229,22 +229,7 @@ func getTagSuffix(ctx context.Context) string {
 			return
 		}
 
-		// If the version is "(devel)", the command was built from a development
-		// tree. It is typically empty when running test suites (via `test_main`).
-		isDev := bi.Main.Version == "(devel)" || bi.Main.Version == ""
-
-		if !isDev {
-			// The build has a version... but was it from a clean tree? If not, it still
-			// is a dev build!
-			for _, setting := range bi.Settings {
-				if setting.Key == "vcs.modified" {
-					isDev = setting.Value == "true"
-					break
-				}
-			}
-		}
-
-		if !isDev {
+		if !isDevBuild(bi) {
 			// At this stage we don't think this is a dev build, so we don't need a
 			// tag suffix.
 			return
@@ -277,4 +262,16 @@ func getTagSuffix(ctx context.Context) string {
 	})
 
 	return tagSuffix
+}
+
+func isDevBuild(bi *debug.BuildInfo) bool {
+	if bi.Main.Replace != nil || bi.Main.Version == "(devel)" || bi.Main.Version == "" {
+		return true
+	}
+	for _, setting := range bi.Settings {
+		if setting.Key == "vcs.modified" {
+			return setting.Value == "true"
+		}
+	}
+	return false
 }
