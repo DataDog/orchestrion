@@ -67,7 +67,11 @@ func TestPin(t *testing.T) {
 	})
 
 	t.Run("upgrade:dd-trace-go", func(t *testing.T) {
-		tmp := scaffold(t, map[string]string{integrations.DatadogTracerV1: "v1.73.2"})
+		rawTag, _ := version.TagInfo()
+		tmp := scaffold(t, map[string]string{
+			"github.com/DataDog/orchestrion": rawTag,
+			integrations.DatadogTracerV1:     "v1.73.2",
+		})
 		require.NoError(t, os.WriteFile(filepath.Join(tmp, config.FilenameOrchestrionToolGo), []byte(`//go:build tools
 package tools
 
