@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/DataDog/dd-trace-go/v2 v2.13.0-rc.1
-	github.com/blakesmith/ar v0.0.0-20190502131153-809d4375e1fb
+	github.com/anchore/ar v0.0.0-20261211142333-3987d8d4c456
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/dave/dst v0.28.0
 	github.com/dave/jennifer v1.7.1
