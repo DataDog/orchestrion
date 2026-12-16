@@ -12,8 +12,5 @@ func helper(url *url.URL) string {
 }
 
 func home() string {
-  return strings. //line <generated>:1
-      ToUpper(
-//line input.go:14
-      os.Getenv("HOME"))
+  return /*line <generated>:1*/ strings.ToUpper( /*line input.go:14*/ os.Getenv("HOME"))
 }

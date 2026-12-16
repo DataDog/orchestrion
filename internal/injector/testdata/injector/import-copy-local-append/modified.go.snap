@@ -3,6 +3,5 @@ package test
 
 func home() string {
   append := func(s string) string { return s }
-  return append(//line <generated>:1
-  "x")
+  return /*line <generated>:1*/ append("x") /*line input.go:5*/
 }

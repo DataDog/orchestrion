@@ -10,7 +10,5 @@ func helper() int { return rand.IntN(3) }
 
 func home() {
 //line <generated>:1
-  rand.IntN(len(
-//line input.go:11
-    os.Getenv("HOME")))
+  rand.IntN(len( /*line input.go:11*/ os.Getenv("HOME")))
 }

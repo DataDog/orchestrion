@@ -3,7 +3,8 @@ package test
 
 import (
   "os"
-  __orchestrion_time "time"
+//line <generated>:1
+  __orchestrion_time /*line input.go:5*/ "time"
 )
 
 type server struct {

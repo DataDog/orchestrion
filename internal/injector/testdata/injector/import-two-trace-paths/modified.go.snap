@@ -2,9 +2,10 @@
 package test
 
 import (
-//line input.go:6
-  __orchestrion_trace "example.com/a/trace"
-  __orchestrion_trace1 "example.com/b/trace"
+//line <generated>:1
+  __orchestrion_trace /*line input.go:6*/ "example.com/a/trace"
+//line <generated>:1
+  __orchestrion_trace1 /*line input.go:7*/ "example.com/b/trace"
 )
 
 func helperA(s string) string { return __orchestrion_trace.B(s) }

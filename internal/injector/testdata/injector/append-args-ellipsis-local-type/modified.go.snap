@@ -12,11 +12,5 @@ func sink(vals ...Flag) {}
 func flag() Flag { return 1 }
 
 func printAll(args []Flag) {
-  sink(
-//line <generated>:1
-    __orchestrion_slices.Concat[[]Flag](__orchestrion_slices.Clone[[]Flag](
-//line input.go:10
-      args),
-//line <generated>:1
-      []Flag{flag()})...)
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]Flag](__orchestrion_slices.Clone[[]Flag]( /*line input.go:10*/ args) /*line <generated>:1*/, []Flag{flag()})...) /*line input.go:10*/
 }

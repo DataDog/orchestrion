@@ -3,7 +3,8 @@ package test
 
 import (
   "os"
-  __orchestrion_strings "strings"
+//line <generated>:1
+  __orchestrion_strings /*line input.go:5*/ "strings"
 )
 
 func helper(s string) string { return __orchestrion_strings.ToLower(s) }
@@ -11,8 +12,5 @@ func helper(s string) string { return __orchestrion_strings.ToLower(s) }
 func home() string {
   str := "shadowed"
   _ = str
-  return __orchestrion_strings. //line <generated>:1
-          ToLower(__orchestrion_strings.ToUpper(
-//line input.go:13
-      os.Getenv("HOME")))
+  return /*line <generated>:1*/ __orchestrion_strings.ToLower(__orchestrion_strings.ToUpper( /*line input.go:13*/ os.Getenv("HOME")))
 }

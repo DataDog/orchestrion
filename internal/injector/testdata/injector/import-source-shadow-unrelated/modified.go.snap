@@ -15,8 +15,5 @@ func unrelated() string {
 func helper(s string) string { return str.ToLower(s) }
 
 func home() string {
-  return str. //line <generated>:1
-      ToUpper(
-//line input.go:17
-      os.Getenv("HOME"))
+  return /*line <generated>:1*/ str.ToUpper( /*line input.go:17*/ os.Getenv("HOME"))
 }

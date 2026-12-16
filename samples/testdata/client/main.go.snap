@@ -22,6 +22,7 @@ import (
 )
 
 //dd:span
+
 //line samples/client/main.go:19
 func main() {
 //line <generated>:1

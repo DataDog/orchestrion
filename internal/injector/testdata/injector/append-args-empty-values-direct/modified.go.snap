@@ -11,13 +11,7 @@ func sinkControl(vals ...any) {}
 
 func zero(xs []any) {
   sink()
-  sinkControl(
-//line <generated>:1
-    __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any](
-//line input.go:9
-      xs),
-//line <generated>:1
-      []any{"woven"})...)
+  sinkControl( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:9*/ xs) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:9*/
 }
 
 //line input.go:12

@@ -3,17 +3,10 @@ package test
 
 import "slices"
 
-//line input.go:5
 func Spread(xs [][]int) []int {
-  return slices.//line <generated>:1
-  Clip(
-//line input.go:6
-    slices.Concat[[]int, int](xs...))
+  return /*line <generated>:1*/ slices.Clip( /*line input.go:6*/ slices.Concat[[]int, int](xs...))
 }
 
 func Plain(xs []int) []int {
-  return slices.//line <generated>:1
-  Clip(
-//line input.go:10
-    slices.Concat[[]int, int](xs))
+  return /*line <generated>:1*/ slices.Clip( /*line input.go:10*/ slices.Concat[[]int, int](xs))
 }

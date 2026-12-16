@@ -3,13 +3,6 @@ package test
 
 import "example.com/optlib"
 
-//line input.go:5
 func printAll(args []optlib.Option) {
-  _ =
-//line <generated>:1
-    optlib.Wrapped(
-//line input.go:6
-      optlib.Sink(args...),
-//line <generated>:1
-      optlib.Named("woven"))
+  _ = /*line <generated>:1*/ optlib.Wrapped( /*line input.go:6*/ optlib.Sink(args...) /*line <generated>:1*/, optlib.Named("woven")) /*line input.go:6*/
 }

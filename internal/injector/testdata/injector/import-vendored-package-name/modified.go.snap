@@ -2,15 +2,14 @@
 package test
 
 import (
-  "example.com/dep/vendoredpkg"
+//line input.go:4
   "os"
+//line input.go:5
+  "example.com/dep/vendoredpkg"
 )
 
 func helper(s string) string { return vv.V(s) }
 
 func home() string {
-  return vv. //line <generated>:1
-      V(
-//line input.go:11
-      os.Getenv("HOME"))
+  return /*line <generated>:1*/ vv.V( /*line input.go:11*/ os.Getenv("HOME"))
 }

@@ -2,6 +2,7 @@
 package test
 
 import (
+//line input.go:3
   "example.com/optlib"
 
 //line <generated>:1
@@ -14,24 +15,12 @@ var srv optlib.Server
 func valueCaller(opts []optlib.Option) {
   append := 1
   _ = append
-  srv.Serve(
-//line <generated>:1
-    __orchestrion_slices.Concat[[]optlib.Option](__orchestrion_slices.Clone[[]optlib.Option](
-//line input.go:10
-      opts),
-//line <generated>:1
-      []optlib.Option{optlib.Named("woven")})...)
+  srv.Serve( /*line <generated>:1*/ __orchestrion_slices.Concat[[]optlib.Option](__orchestrion_slices.Clone[[]optlib.Option]( /*line input.go:10*/ opts) /*line <generated>:1*/, []optlib.Option{optlib.Named("woven")})...) /*line input.go:10*/
 }
 
 //line input.go:13
 func pointerCaller(p *optlib.Server, opts []optlib.Option) {
   append := 1
   _ = append
-  p.Serve(
-//line <generated>:1
-    __orchestrion_slices.Concat[[]optlib.Option](__orchestrion_slices.Clone[[]optlib.Option](
-//line input.go:16
-      opts),
-//line <generated>:1
-      []optlib.Option{optlib.Named("woven")})...)
+  p.Serve( /*line <generated>:1*/ __orchestrion_slices.Concat[[]optlib.Option](__orchestrion_slices.Clone[[]optlib.Option]( /*line input.go:16*/ opts) /*line <generated>:1*/, []optlib.Option{optlib.Named("woven")})...) /*line input.go:16*/
 }

@@ -5,13 +5,13 @@ func V3[A, B, C any](a A, b B, c C) C {
 //line input.go:3
   var z C
 //line input.go:3
-  return z
+  return z /*line input.go:2*/
 }
 func V3R[A, B, C any](a A, b B, c C) C {
 //line input.go:4
   var z C
 //line input.go:4
-  return z
+  return z /*line input.go:3*/
 }
 
 func Use() bool {

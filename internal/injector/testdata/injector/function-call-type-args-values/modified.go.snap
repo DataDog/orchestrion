@@ -7,10 +7,6 @@ func Ctl[T any](v T) T  { return v }
 
 func Use() int {
   f := F[int]
-  _ =
-//line <generated>:1
-    Mark(
-//line input.go:9
-      Ctl[int](0))
+  _ = /*line <generated>:1*/ Mark( /*line input.go:9*/ Ctl[int](0))
   return f(1)
 }

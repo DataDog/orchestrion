@@ -41,6 +41,8 @@ type (
 		// GoVersion is the go runtime version required by this package. If blank, no go runtime compatibility will be
 		// asserted.
 		GoVersion string
+		// ToolchainVersion is the version of the compiler that will compile the modified files.
+		ToolchainVersion string
 		// TestMain must be set to true when injecting into the generated test main package.
 		TestMain bool
 
@@ -151,7 +153,7 @@ func (i *Injector) InjectFiles(ctx gocontext.Context, files []string, aspects []
 				return
 			}
 
-			res, err := i.injectFile(ctx, decorator, dstFile, typeCheckRes, parsedFile.Aspects)
+			res, err := i.injectFile(ctx, parsedFile, decorator, dstFile, typeCheckRes)
 			if err != nil {
 				errsMu.Lock()
 				defer errsMu.Unlock()
@@ -191,7 +193,7 @@ func (i *Injector) validate() error {
 
 // injectFile injects code in the specified file. This method can be called concurrently by multiple goroutines,
 // as is guarded by a sync.Mutex.
-func (i *Injector) injectFile(ctx gocontext.Context, decorator *decorator.Decorator, file *dst.File, typeCheckRes typeCheckResult, aspects []*aspect.Aspect) (result, error) {
+func (i *Injector) injectFile(ctx gocontext.Context, parsedFile parse.File, decorator *decorator.Decorator, file *dst.File, typeCheckRes typeCheckResult) (result, error) {
 	span, ctx := tracer.StartSpanFromContext(ctx, "Injector.injectFile",
 		tracer.ResourceName(decorator.Filenames[file]),
 	)
@@ -202,7 +204,7 @@ func (i *Injector) injectFile(ctx gocontext.Context, decorator *decorator.Decora
 		File:      file,
 		TypeInfo:  typeCheckRes.Info,
 		Importer:  typeCheckRes.Importer,
-		Aspects:   aspects,
+		Aspects:   parsedFile.Aspects,
 	})
 	if err != nil {
 		return result, fmt.Errorf("%q: %w", result.Filename, err)
@@ -211,7 +213,7 @@ func (i *Injector) injectFile(ctx gocontext.Context, decorator *decorator.Decora
 	if result.Modified {
 		span.SetTag("modified", true)
 
-		result.Filename, err = i.writeModifiedFile(ctx, decorator, file)
+		result.Filename, err = i.writeModifiedFile(ctx, parsedFile.Name, decorator, file)
 		if err != nil {
 			return result, err
 		}

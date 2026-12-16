@@ -2,8 +2,8 @@
 package test
 
 import
-//line input.go:5
-__orchestrion_strings "strings"
+//line <generated>:1
+__orchestrion_strings /*line input.go:5*/ "strings"
 
 //line input.go:8
 func helper(s string) string { return __orchestrion_strings.ToLower(s) }

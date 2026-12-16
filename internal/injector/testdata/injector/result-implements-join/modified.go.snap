@@ -10,7 +10,7 @@ import (
 )
 
 // Concrete type implementing CustomReader
-//
+
 //line input.go:13
 type myCustomReaderImpl struct {
   data string
@@ -235,7 +235,7 @@ func returnsStringAndInt() (string, int) {
 
 // This function has an error but it's not the final return value
 // Should match ResultImplements("error") but not FinalResultImplements("error")
-func returnsErrorThenString() (__result__0 error, _ string) {
+func returnsErrorThenString() (__result__0 /*line input.go:114*/ error, _ /*line input.go:114*/ string) {
 //line <generated>:1
   {
     fmt.Println("Demonstrating difference between result-implements and final-result-implements:")
@@ -272,6 +272,7 @@ func (gb GenericBuffer[T]) Read(p []byte) (int, error) {
 
   }
   // Simplified implementation
+
 //line input.go:128
   dataStr := fmt.Sprintf("%v", gb.data)
   n := copy(p, []byte(dataStr))

@@ -3,7 +3,8 @@ package test
 
 import (
   "fmt"
-  __orchestrion_slices "slices"
+//line <generated>:1
+  __orchestrion_slices /*line input.go:5*/ "slices"
 )
 
 var contains = __orchestrion_slices.Contains[[]int, int]
@@ -11,11 +12,5 @@ var contains = __orchestrion_slices.Contains[[]int, int]
 func printAll(args []any) {
   stdslices := "shadowed"
   _ = stdslices
-  fmt.Println(
-//line <generated>:1
-    __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any](
-//line input.go:13
-      args),
-//line <generated>:1
-      []any{"woven"})...)
+  fmt.Println( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:13*/ args) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:13*/
 }

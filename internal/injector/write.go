@@ -6,11 +6,9 @@
 package injector
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	goast "go/ast"
-	"go/format"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -27,7 +25,7 @@ type restoreCaptureContextKey struct{}
 
 // writeModifiedFile writes the modified file to disk after having restored it to Go source code,
 // and returns the path to the modified file.
-func (i *Injector) writeModifiedFile(ctx context.Context, decorator *decorator.Decorator, file *dst.File) (string, error) {
+func (i *Injector) writeModifiedFile(ctx context.Context, inputPath string, decorator *decorator.Decorator, file *dst.File) (string, error) {
 	log := zerolog.Ctx(ctx)
 
 	filename := decorator.Filenames[file]
@@ -35,37 +33,46 @@ func (i *Injector) writeModifiedFile(ctx context.Context, decorator *decorator.D
 	log.Trace().Str("path", filename).Msg("Writing modified file")
 	canonicalizeImports(ctx, file)
 
-	if err := lineinfo.AnnotateMovedNodes(decorator, file, i.newRestorer); err != nil {
-		return filename, fmt.Errorf("annotating moved nodes in %q: %w", filename, err)
+	writtenAs := filename
+	if i.ModifiedFile != nil {
+		writtenAs = i.ModifiedFile(filename)
+		if dir := filepath.Dir(writtenAs); dir != "." {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return writtenAs, fmt.Errorf("mkdir %q: %w", dir, err)
+			}
+		}
 	}
 
-	restorer := i.newRestorer(filename)
-	astFile, err := restorer.RestoreFile(file)
+	// The line directives are computed from the layout that is actually printed, and verified
+	// under the path the file is written to, so that the printer cannot change the layout after
+	// the positions were measured.
+	out, err := lineinfo.FormatFile(lineinfo.Options{
+		Decorator:        decorator,
+		File:             file,
+		NewRestorer:      i.newRestorer,
+		WrittenAs:        writtenAs,
+		PostProcess:      postProcess,
+		Log:              log,
+		ToolchainVersion: i.ToolchainVersion,
+		InputPath:        inputPath,
+	})
 	if err != nil {
-		return filename, fmt.Errorf("restoring %q: %w", filename, err)
+		return writtenAs, fmt.Errorf("annotating moved nodes in %q: %w", writtenAs, err)
 	}
 
 	// Tests can capture the restored tree before formatting.
 	if hook, ok := ctx.Value(restoreCaptureContextKey{}).(restoreCaptureFunc); ok {
+		restorer := i.newRestorer(filename)
+		astFile, err := restorer.RestoreFile(file)
+		if err != nil {
+			return writtenAs, fmt.Errorf("restoring %q: %w", filename, err)
+		}
 		hook(filename, file, decorator.Ast.Nodes, restorer.Ast.Nodes, astFile, decorator.Fset)
 	}
 
-	var buf bytes.Buffer
-	if err := format.Node(&buf, restorer.Fset, astFile); err != nil {
-		return filename, fmt.Errorf("formatting %q: %w", filename, err)
+	if err := os.WriteFile(writtenAs, out, 0o644); err != nil {
+		return writtenAs, fmt.Errorf("writing %q: %w", writtenAs, err)
 	}
 
-	if i.ModifiedFile != nil {
-		filename = i.ModifiedFile(filename)
-		dir := filepath.Dir(filename)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return filename, fmt.Errorf("mkdir %q: %w", dir, err)
-		}
-	}
-
-	if err := os.WriteFile(filename, postProcess(buf.Bytes()), 0o644); err != nil {
-		return filename, fmt.Errorf("writing %q: %w", filename, err)
-	}
-
-	return filename, nil
+	return writtenAs, nil
 }

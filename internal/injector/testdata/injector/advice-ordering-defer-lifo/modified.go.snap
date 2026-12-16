@@ -9,7 +9,7 @@ import (
 )
 
 //line input.go:7
-func getError(ctx context.Context) (__result__0 error) {
+func getError(ctx context.Context) (__result__0 /*line input.go:7*/ error) {
 //line <generated>:1
   {
 
@@ -28,6 +28,7 @@ func getError(ctx context.Context) (__result__0 error) {
     }()
   }
   // Function that returns an error
+
 //line input.go:9
   return nil
 }

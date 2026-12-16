@@ -19,14 +19,7 @@ import (
 //line samples/client/mongo.go:16
 func mongoClient() {
 	ctx := context.Background()
-	opts :=
-//line <generated>:1
-//line samples/client/mongo.go:18
-		options.Client().
-//line <generated>:1
-			SetMonitor(__orchestrion_mongotrace.NewMonitor()).
-//line samples/client/mongo.go:18
-			ApplyURI("mongodb://localhost:27017")
+	opts := options.Client(). /*line <generated>:1*/ SetMonitor(__orchestrion_mongotrace.NewMonitor()). /*line samples/client/mongo.go:18*/ ApplyURI("mongodb://localhost:27017")
 	client, err := mongo.Connect(ctx, opts)
 	if err != nil {
 		panic(err)

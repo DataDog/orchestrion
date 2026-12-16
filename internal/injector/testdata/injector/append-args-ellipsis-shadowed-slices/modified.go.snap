@@ -2,6 +2,7 @@
 package test
 
 import (
+//line input.go:3
   "fmt"
 
 //line <generated>:1
@@ -12,11 +13,5 @@ import (
 func printAll(args []any) {
   slices := 1
   _ = slices
-  fmt.Println(
-//line <generated>:1
-    __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any](
-//line input.go:8
-      args),
-//line <generated>:1
-      []any{"woven"})...)
+  fmt.Println( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:8*/ args) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:8*/
 }
