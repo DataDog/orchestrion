@@ -1218,22 +1218,6 @@ func runLineInfoRow(t *testing.T, row lineInfoRow) {
 	if row.lib {
 		require.NoError(t, os.MkdirAll(filepath.Join(tmp, "lib"), 0o755))
 		require.NoError(t, os.WriteFile(filepath.Join(tmp, "lib", "lib.go"), []byte(lineInfoLibSource), 0o644))
-		// Build the helper package into an archive so the injector's importer can resolve it from
-		// export data, the same way the toolchain would hand it to the injector.
-		archive := filepath.Join(tmp, "lib.a")
-		cmd := exec.Command("go", "build", "-o", archive, "./lib")
-		cmd.Dir = tmp
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("failed to build the helper package: %v\n%s", err, out)
-		}
-		archiveBytes, err := os.ReadFile(archive)
-		require.NoError(t, err)
-		lookup = func(path string) (io.ReadCloser, error) {
-			if path == "dummy/test/module/lib" {
-				return io.NopCloser(bytes.NewReader(archiveBytes)), nil
-			}
-			return lookupPackageIn(tmp)(path)
-		}
 	}
 
 	// The row input must be valid Go: the injector silently skips a file that does not

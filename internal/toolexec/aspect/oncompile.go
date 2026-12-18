@@ -115,10 +115,19 @@ func (w Weaver) OnCompile(ctx context.Context, cmd *proxy.CompileCommand) (resEr
 		return err
 	}
 
+	lookup := imports.Lookup
+	var resolvePackageName func(string) (string, error)
+	if usesGo128ExportFormat(toolchainVersion) {
+		exportLookup := newExportDataLookup(ctx, js, goModDir, w.Variant, imports)
+		lookup = exportLookup.Lookup
+		resolvePackageName = exportLookup.PackageName
+	}
+
 	injector := injector.Injector{
-		RootConfig: map[string]string{"httpmode": "wrap"},
-		Lookup:     imports.Lookup,
-		ImportPath: w.ImportPath,
+		RootConfig:         map[string]string{"httpmode": "wrap"},
+		Lookup:             lookup,
+		ResolvePackageName: resolvePackageName,
+		ImportPath:         w.ImportPath,
 		// Both signals are required: cmd.TestMain validates the generated source,
 		// while w.isTestMain validates a variant-free ".test" identity; package
 		// names may themselves end in ".test".

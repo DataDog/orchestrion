@@ -7,6 +7,7 @@ package pkgs
 
 import (
 	"context"
+	"sync"
 
 	"github.com/DataDog/orchestrion/internal/injector/config"
 	"github.com/DataDog/orchestrion/internal/jobserver/common"
@@ -18,8 +19,9 @@ import (
 const (
 	subjectPrefix = "packages."
 
-	resolveSubject = subjectPrefix + "resolve"
-	loadSubject    = subjectPrefix + "load"
+	resolveSubject    = subjectPrefix + "resolve"
+	loadSubject       = subjectPrefix + "load"
+	exportDataSubject = subjectPrefix + "exportdata"
 )
 
 type resolvedPackageSet struct {
@@ -33,17 +35,22 @@ type resolvedPackageSet struct {
 }
 
 type service struct {
-	resolved  common.Cache[resolvedPackageSet]
-	loaded    common.Cache[*packages.Package]
-	graph     common.Graph
-	serverURL string
+	resolved      common.Cache[resolvedPackageSet]
+	loaded        common.Cache[*packages.Package]
+	exportLoads   common.Cache[ExportDataResponse]
+	exportMu      sync.RWMutex
+	exportEntries map[string]PackageExportData
+	graph         common.Graph
+	serverURL     string
 }
 
 func Subscribe(ctx context.Context, serverURL string, conn *nats.Conn, stats *common.CacheStats) (config.PackageLoader, error) {
 	s := &service{
-		loaded:    common.NewCache[*packages.Package](stats),
-		resolved:  common.NewCache[resolvedPackageSet](stats),
-		serverURL: serverURL,
+		loaded:        common.NewCache[*packages.Package](stats),
+		resolved:      common.NewCache[resolvedPackageSet](stats),
+		exportLoads:   common.NewCache[ExportDataResponse](stats),
+		exportEntries: make(map[string]PackageExportData),
+		serverURL:     serverURL,
 	}
 
 	ctx = zerolog.Ctx(ctx).With().Str("nats.subject", resolveSubject).Logger().WithContext(ctx)
@@ -53,6 +60,11 @@ func Subscribe(ctx context.Context, serverURL string, conn *nats.Conn, stats *co
 	}
 
 	_, err = conn.Subscribe(loadSubject, common.HandleRequest(ctx, s.load))
+	if err != nil {
+		return nil, err
+	}
+
+	_, err = conn.Subscribe(exportDataSubject, common.HandleRequest(ctx, s.exportData))
 	if err != nil {
 		return nil, err
 	}
