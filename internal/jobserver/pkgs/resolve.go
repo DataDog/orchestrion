@@ -138,10 +138,8 @@ func loadResolvedPackages(ctx context.Context, req *ResolveRequest, log zerolog.
 		buildFlags = scopeInferredTestCoverage(buildFlags, testCoverageMode, testPackagesWithoutTests)
 	}
 	loadConfig := &packages.Config{
-		Context: ctx,
-		Mode: packages.NeedExportFile | packages.NeedFiles |
-			packages.NeedCompiledGoFiles | packages.NeedDeps | packages.NeedImports |
-			packages.NeedName,
+		Context:    ctx,
+		Mode:       packages.NeedFiles | packages.NeedDeps | packages.NeedImports | packages.NeedName,
 		Dir:        req.Dir,
 		Env:        env,
 		BuildFlags: buildFlags,
@@ -157,6 +155,17 @@ func loadResolvedPackages(ctx context.Context, req *ResolveRequest, log zerolog.
 	if len(pkgs) == 0 {
 		return resolvedPackageSet{}, fmt.Errorf("no packages returned for pattern: %q", req.Pattern)
 	}
+	if err := packageErrors(pkgs); err != nil {
+		log.Error().Str("pattern", req.Pattern).Err(err).Msg("pkgs.Resolve failed")
+		return resolvedPackageSet{}, err
+	}
+
+	captured, err := buildAndCaptureOrdinaryArchives(ctx, *loadConfig, req.Pattern, pkgs[0], req.TempDir)
+	if err != nil {
+		log.Error().Str("pattern", req.Pattern).Err(err).Msg("pkgs.Resolve archive build failed")
+		return resolvedPackageSet{}, err
+	}
+	assignCapturedExportFiles(pkgs, captured)
 
 	resp := make(ResolveResponse)
 	var errs error

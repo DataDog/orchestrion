@@ -14,6 +14,7 @@ import (
 
 	"github.com/DataDog/dd-trace-go/v2/ddtrace/tracer"
 	"github.com/DataDog/orchestrion/internal/goflags/quoted"
+	"github.com/DataDog/orchestrion/internal/jobserver/pkgs"
 	"github.com/DataDog/orchestrion/internal/pin"
 	"github.com/DataDog/orchestrion/internal/toolexec"
 	"github.com/DataDog/orchestrion/internal/toolexec/aspect"
@@ -108,7 +109,8 @@ var Toolexec = &cli.Command{
 		)
 		defer func() { span.Finish(tracer.WithError(resErr)) }()
 
-		proxyCmd, err := proxy.ParseCommand(ctx, importPath, clictx.Args().Slice())
+		cmdArgs := pkgs.RewriteCaptureCoverArgs(importPath, clictx.Args().Slice())
+		proxyCmd, err := proxy.ParseCommand(ctx, importPath, cmdArgs)
 		if err != nil || proxyCmd == nil {
 			// An error occurred, or we have been instructed to skip this command.
 			return err

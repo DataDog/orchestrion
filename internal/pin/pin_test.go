@@ -221,7 +221,7 @@ import (
 		// unconditionally force `-mod=mod`, or this fails for any project
 		// governed by a `go.work` file (e.g. etcd-style monorepos).
 		tmp := scaffold(t, make(map[string]string))
-		require.NoError(t, os.WriteFile(filepath.Join(tmp, "go.work"), []byte("go "+runtime.Version()[2:6]+".0\n\nuse .\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(tmp, "go.work"), []byte("go "+runtime.Version()[2:]+"\n\nuse .\n"), 0o644))
 		chdir(t, tmp)
 
 		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard}))
@@ -245,13 +245,13 @@ import (
 			require.NoError(t, os.MkdirAll(dir, 0o755))
 		}
 
-		goVersion := runtime.Version()[2:6]
+		goVersion := runtime.Version()[2:]
 		const fakeModule = "example.com/fakeintegration"
 
-		require.NoError(t, os.WriteFile(filepath.Join(fakeA, "go.mod"), []byte("module "+fakeModule+"\n\ngo "+goVersion+".0\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(fakeA, "go.mod"), []byte("module "+fakeModule+"\n\ngo "+goVersion+"\n"), 0o644))
 		require.NoError(t, os.WriteFile(filepath.Join(fakeA, "pkg.go"), []byte("package fakeintegration\n"), 0o644))
 
-		require.NoError(t, os.WriteFile(filepath.Join(fakeB, "go.mod"), []byte("module "+fakeModule+"\n\ngo "+goVersion+".0\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(fakeB, "go.mod"), []byte("module "+fakeModule+"\n\ngo "+goVersion+"\n"), 0o644))
 		require.NoError(t, os.WriteFile(filepath.Join(fakeB, "pkg.go"), []byte("package fakeintegration\n"), 0o644))
 		require.NoError(t, os.WriteFile(filepath.Join(fakeB, config.FilenameOrchestrionYML), []byte(
 			"meta: {name: name, description: description}\n"+
@@ -263,7 +263,7 @@ import (
 		rawTag, _ := version.TagInfo()
 		require.NoError(t, os.WriteFile(filepath.Join(mainDir, "go.mod"), []byte(fmt.Sprintf(`module example.com/wsmain
 
-go %s.0
+go %s
 
 replace (
 	github.com/DataDog/orchestrion %s => %s
@@ -285,7 +285,7 @@ import (
 )
 `), 0o644))
 
-		require.NoError(t, os.WriteFile(filepath.Join(tmp, "go.work"), []byte(fmt.Sprintf(`go %s.0
+		require.NoError(t, os.WriteFile(filepath.Join(tmp, "go.work"), []byte(fmt.Sprintf(`go %s
 
 use ./main
 
@@ -366,7 +366,7 @@ import (
 
 func main() { fmt.Println(uuid.NewString()) }
 `), 0o644))
-		require.NoError(t, os.WriteFile(filepath.Join(tmp, "go.work"), []byte("go "+runtime.Version()[2:6]+".0\n\nuse .\n"), 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(tmp, "go.work"), []byte("go "+runtime.Version()[2:]+"\n\nuse .\n"), 0o644))
 		chdir(t, tmp)
 		t.Setenv("GOWORK", "auto")
 

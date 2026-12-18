@@ -7,11 +7,17 @@ package aspect
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/DataDog/dd-trace-go/v2/ddtrace/tracer"
+	"github.com/DataDog/orchestrion/internal/files"
 	"github.com/DataDog/orchestrion/internal/jobserver/pkgs"
 	"github.com/DataDog/orchestrion/internal/toolexec/archive"
 	"github.com/DataDog/orchestrion/internal/toolexec/aspect/linkdeps"
@@ -21,6 +27,10 @@ import (
 )
 
 func (w Weaver) OnLink(ctx context.Context, cmd *proxy.LinkCommand) (err error) {
+	if capturePath := pkgs.CaptureLinkCfgPath(); capturePath != "" {
+		return captureLinkImportCfg(ctx, cmd, capturePath)
+	}
+
 	spanOptions := []tracer.StartSpanOption{tracer.ResourceName(w.ImportPath)}
 	if w.Variant != "" {
 		spanOptions = append(spanOptions, tracer.Tag("variant", w.Variant))
@@ -223,4 +233,49 @@ func refreshTestMainPackageFiles(
 	}
 	info.PackageFiles = selected
 	return nil
+}
+
+func captureLinkImportCfg(ctx context.Context, cmd *proxy.LinkCommand, capturePath string) error {
+	reg, err := importcfg.ParseFile(ctx, cmd.Flags.ImportCfg)
+	if err != nil {
+		return fmt.Errorf("parsing %q for archive capture: %w", cmd.Flags.ImportCfg, err)
+	}
+
+	workDir := ""
+	if cmd.WorkDir != "" {
+		workDir = filepath.Clean(cmd.WorkDir)
+	}
+	archiveDir := filepath.Join(filepath.Dir(capturePath), "archives")
+	captured := make(map[string]string, len(reg.PackageFile))
+	for importPath, archivePath := range reg.PackageFile {
+		if archivePath == "" {
+			continue
+		}
+		cleanPath := filepath.Clean(archivePath)
+		if workDir != "" && (cleanPath == workDir || strings.HasPrefix(cleanPath, workDir+string(os.PathSeparator))) {
+			if err := os.MkdirAll(archiveDir, 0o755); err != nil {
+				return fmt.Errorf("creating archive capture directory %q: %w", archiveDir, err)
+			}
+			sum := sha256.Sum256([]byte(importPath + "\x00" + cleanPath))
+			dest := filepath.Join(archiveDir, hex.EncodeToString(sum[:16])+".a")
+			if err := files.Copy(ctx, cleanPath, dest); err != nil {
+				return fmt.Errorf("persisting work-local archive %q for %q: %w", cleanPath, importPath, err)
+			}
+			archivePath = dest
+		}
+		captured[importPath] = archivePath
+	}
+
+	data, err := json.Marshal(captured)
+	if err != nil {
+		return fmt.Errorf("encoding captured archive map: %w", err)
+	}
+	tmpPath := capturePath + ".tmp"
+	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
+		return fmt.Errorf("writing captured archive map %q: %w", tmpPath, err)
+	}
+	if err := os.Rename(tmpPath, capturePath); err != nil {
+		return fmt.Errorf("committing captured archive map %q: %w", capturePath, err)
+	}
+	return proxy.ErrSkipCommand
 }

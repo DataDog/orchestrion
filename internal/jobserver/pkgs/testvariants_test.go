@@ -190,5 +190,5 @@ func TestCollectTestVariantClosureRequiresExports(t *testing.T) {
 func TestTestVariantOverlay(t *testing.T) {
 	source, err := testVariantOverlay("subject", "example.com/linkdep")
 	require.NoError(t, err)
-	assert.Equal(t, "package subject_test\n\nimport _ \"example.com/linkdep\"\n", string(source))
+	assert.Equal(t, "package subject_test\n\nimport (\n\t_ \"example.com/linkdep\"\n\t\"testing\"\n)\n\nfunc TestOrchestrionLinkDeps(*testing.T) {}\n", string(source))
 }

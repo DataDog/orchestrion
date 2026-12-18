@@ -85,8 +85,8 @@ func mergeTestVariant(
 	}
 	overlays[overlayPath] = overlaySource{contents: testSource}
 	config.Context = ctx
-	config.Mode = packages.NeedName | packages.NeedCompiledGoFiles | packages.NeedImports |
-		packages.NeedDeps | packages.NeedExportFile | packages.NeedForTest
+	config.Mode = packages.NeedName | packages.NeedImports |
+		packages.NeedDeps | packages.NeedForTest
 	config.Env = append(slices.Clone(config.Env), envVarResolvingTestVariants+"=1")
 	config.Tests = true
 	cleanup, err := addTestVariantOverlays(ctx, &config, overlays)
@@ -114,6 +114,11 @@ func mergeTestVariant(
 		// synthetic dependency produced by this load was rebuilt against the covered
 		// archive and must replace the ordinary resolution.
 		if buildFlagsHaveCoverage(config.BuildFlags) {
+			captured, err := buildAndCaptureTestArchives(ctx, config, req.TestVariantFor, req.TempDir)
+			if err != nil {
+				return nil, fmt.Errorf("building coverage test variants for %q: %w", req.TestVariantFor, err)
+			}
+			assignCapturedExportFiles(loaded, captured)
 			variant := findCoverageVariant(all, req.Pattern, req.TestVariantFor)
 			if variant == nil {
 				return nil, fmt.Errorf("Go did not produce a coverage variant for synthetic dependency %q of %q", req.Pattern, req.TestVariantFor)
@@ -125,6 +130,11 @@ func mergeTestVariant(
 		delete(resp, req.TestVariantFor)
 		return resp, nil
 	}
+	captured, err := buildAndCaptureTestArchives(ctx, config, req.TestVariantFor, req.TempDir)
+	if err != nil {
+		return nil, fmt.Errorf("building test variants for %q: %w", req.TestVariantFor, err)
+	}
+	assignCapturedExportFiles(loaded, captured)
 	variant := findTestVariant(all, req.Pattern, req.TestVariantFor)
 	if variant == nil || variant.ExportFile == "" {
 		return nil, fmt.Errorf("Go did not produce a test variant for synthetic dependency %q of %q", req.Pattern, req.TestVariantFor)
@@ -141,8 +151,8 @@ func mergeTestVariant(
 // into the outer importcfg, whose package-under-test archive remains authoritative.
 func resolveTestTargetProvenance(ctx context.Context, req *ResolveRequest, resp ResolveResponse, config packages.Config) (ResolveResponse, error) {
 	config.Context = ctx
-	config.Mode = packages.NeedName | packages.NeedImports | packages.NeedDeps |
-		packages.NeedExportFile | packages.NeedForTest
+	config.Mode = packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedDeps |
+		packages.NeedForTest
 	config.Env = append(slices.Clone(config.Env), envVarResolvingTestVariants+"=1")
 	config.Tests = true
 	loaded, err := packages.Load(&config, req.TestVariantFor)
@@ -158,13 +168,21 @@ func resolveTestTargetProvenance(ctx context.Context, req *ResolveRequest, resp 
 		// External-only tests do not create a same-package test variant in a
 		// packages.Load test graph. Implicit coverage can nevertheless make the
 		// archive selected by this test binary differ from the ordinary archive.
-		// Compare the scoped load with the ordinary resolution so callers reject
+		// Compare the scoped build with the ordinary resolution so callers reject
 		// or reconstruct fingerprint-bearing synthetic importers as appropriate.
 		variant = findPackage(all, req.TestVariantFor)
-		if variant == nil || variant.ExportFile == "" {
+		if variant == nil {
+			return nil, fmt.Errorf("Go did not produce a package for covered test target %q", req.TestVariantFor)
+		}
+		captured, err := buildAndCaptureOrdinaryArchives(ctx, config, req.TestVariantFor, variant, req.TempDir)
+		if err != nil {
+			return nil, fmt.Errorf("building covered test target %q: %w", req.TestVariantFor, err)
+		}
+		coveredArchive := captured[req.TestVariantFor]
+		if coveredArchive == "" {
 			return nil, fmt.Errorf("Go did not produce an export archive for covered test target %q", req.TestVariantFor)
 		}
-		if variant.ExportFile == resp[req.TestVariantFor].ExportFile {
+		if coveredArchive == resp[req.TestVariantFor].ExportFile {
 			return resp, nil
 		}
 	}
@@ -257,7 +275,12 @@ func internalImportBridge(root *packages.Package, importer string, key [sha256.S
 }
 
 func testVariantOverlay(packageName string, root string) ([]byte, error) {
-	return blankImportSource(packageName+"_test", root)
+	src := fmt.Sprintf("package %s_test\n\nimport (\n\t_ %s\n\t\"testing\"\n)\n\nfunc TestOrchestrionLinkDeps(*testing.T) {}\n", packageName, strconv.Quote(root))
+	formatted, err := format.Source([]byte(src))
+	if err != nil {
+		return nil, fmt.Errorf("formatting test variant overlay: %w", err)
+	}
+	return formatted, nil
 }
 
 func blankImportSource(packageName string, imported string) ([]byte, error) {
