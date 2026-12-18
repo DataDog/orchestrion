@@ -127,7 +127,7 @@ func (w Weaver) OnCompile(ctx context.Context, cmd *proxy.CompileCommand) (resEr
 		GoVersion:        cmd.Flags.Lang,
 		ToolchainVersion: toolchainVersion,
 		ModifiedFile: func(file string) string {
-			return filepath.Join(filepath.Dir(cmd.Flags.Output), OrchestrionDirPathElement, cmd.Flags.Package, filepath.Base(file))
+			return filepath.Join(cmd.ObjDir(), OrchestrionDirPathElement, cmd.Flags.Package, filepath.Base(file))
 		},
 	}
 

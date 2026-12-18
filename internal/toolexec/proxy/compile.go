@@ -35,6 +35,7 @@ type compileFlagSet struct {
 	BuildID     string `ddflag:"-buildid"`
 	ImportCfg   string `ddflag:"-importcfg"`
 	Lang        string `ddflag:"-lang"`
+	LinkObj     string `ddflag:"-linkobj"`
 	Output      string `ddflag:"-o"`
 	Package     string `ddflag:"-p"`
 	ShowVersion bool   `ddflag:"-V"`
@@ -144,6 +145,17 @@ func (cmd *CompileCommand) SetLang(to context.GoLangVersion) error {
 	return nil
 }
 
+// ObjDir returns the per-package build directory for this compile command.
+// When -importcfg is set, its parent directory is always the package's unique
+// $WORK/bNNN directory. On Go 1.28 and newer, -o points into a shared
+// $WORK/export directory, so generated files must be placed under ObjDir.
+func (c *CompileCommand) ObjDir() string {
+	if c.Flags.ImportCfg != "" {
+		return filepath.Dir(c.Flags.ImportCfg)
+	}
+	return filepath.Dir(c.Flags.Output)
+}
+
 // GoFiles returns the list of Go files passed as arguments to cmd
 func (cmd *CompileCommand) GoFiles() []string {
 	files := make([]string, 0, len(cmd.Files))
@@ -196,7 +208,7 @@ func (cmd *CompileCommand) attachLinkDeps(ctx gocontext.Context) (err error) {
 		return err
 	}
 
-	orchestrionDir := filepath.Join(cmd.Flags.Output, "..", "orchestrion")
+	orchestrionDir := filepath.Join(cmd.ObjDir(), "orchestrion")
 	if err := os.MkdirAll(orchestrionDir, 0o755); err != nil {
 		return fmt.Errorf("mkdir %q: %w", orchestrionDir, err)
 	}
@@ -245,9 +257,12 @@ func (cmd *CompileCommand) notifyJobServer(ctx gocontext.Context, cmdErr error) 
 		msg := cmdErr.Error()
 		errorMessage = &msg
 	} else {
-		files = make(map[nbt.Label]string, 2)
+		files = make(map[nbt.Label]string, 3)
 		if filename := cmd.Flags.Output; filename != "" {
 			files[nbt.LabelArchive] = filename
+		}
+		if filename := cmd.Flags.LinkObj; filename != "" {
+			files[nbt.LabelLinkObj] = filename
 		}
 		if filename := cmd.Flags.Asmhdr; filename != "" {
 			files[nbt.LabelAsmhdr] = filename
@@ -325,6 +340,20 @@ func parseCompileCommand(ctx gocontext.Context, importPath string, args []string
 		}
 		if err := files.Copy(ctx, filename, outputFile); err != nil {
 			return nil, fmt.Errorf("re-using %q object: %w", nbt.LabelArchive, err)
+		}
+		// We place a "reused" marker next to the output file to identify that it was re-used.
+		if err := os.WriteFile(filename+".reused", nil, 0o644); err != nil {
+			return nil, fmt.Errorf("creating re-used marker for %s: %w", filename, err)
+		}
+	}
+
+	if outputFile := cmd.Flags.LinkObj; outputFile != "" {
+		filename := res.Files[nbt.LabelLinkObj]
+		if filename == "" {
+			return nil, fmt.Errorf("missing %q object in re-usable artifacts", nbt.LabelLinkObj)
+		}
+		if err := files.Copy(ctx, filename, outputFile); err != nil {
+			return nil, fmt.Errorf("re-using %q object: %w", nbt.LabelLinkObj, err)
 		}
 		// We place a "reused" marker next to the output file to identify that it was re-used.
 		if err := os.WriteFile(filename+".reused", nil, 0o644); err != nil {

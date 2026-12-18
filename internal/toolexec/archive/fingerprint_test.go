@@ -61,6 +61,29 @@ func TestFingerprintWithLongBuildID(t *testing.T) {
 	assert.NotEqual(t, strings.Repeat("0", fingerprintSize*2), longFingerprint)
 }
 
+func TestFingerprintMatchesExportOnlyArchive(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "subject.go")
+	require.NoError(t, os.WriteFile(source, []byte("package subject\nconst Value = 42\n"), 0o644))
+
+	packed := filepath.Join(dir, "packed.a")
+	cmd := exec.Command("go", "tool", "compile", "-pack", "-o", packed, source)
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(output))
+
+	exportOnly := filepath.Join(dir, "export.a")
+	linkObj := filepath.Join(dir, "_go_.o")
+	cmd = exec.Command("go", "tool", "compile", "-pack", "-o", exportOnly, "-linkobj", linkObj, source)
+	output, err = cmd.CombinedOutput()
+	require.NoError(t, err, string(output))
+
+	packedFP, err := Fingerprint(packed)
+	require.NoError(t, err)
+	exportFP, err := Fingerprint(exportOnly)
+	require.NoError(t, err)
+	assert.Equal(t, packedFP, exportFP)
+}
+
 func TestFingerprintErrors(t *testing.T) {
 	fingerprint, err := Fingerprint(filepath.Join(t.TempDir(), "missing.a"))
 	assert.Empty(t, fingerprint)

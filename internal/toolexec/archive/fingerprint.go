@@ -8,6 +8,7 @@ package archive
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -25,6 +26,8 @@ var errMalformedGoObject = errors.New("malformed Go object header")
 const (
 	goObjectHeaderEnd = "\n!\n"
 	goObjectMagic     = "\x00go120ld"
+	exportDataStart   = "\n$$B\n"
+	exportDataEnd     = "\n$$\n"
 	fingerprintSize   = 8
 )
 
@@ -53,23 +56,57 @@ func Fingerprint(filename string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("reading Go archive %q: %w", filename, err)
 	}
+	var exportFingerprint string
 	for {
 		hdr, err := rd.Next()
 		if errors.Is(err, io.EOF) {
+			if exportFingerprint != "" {
+				return exportFingerprint, nil
+			}
 			return "", fmt.Errorf("%w: %q", ErrNoFingerprint, filename)
 		}
 		if err != nil {
 			return "", fmt.Errorf("reading Go archive %q: %w", filename, err)
 		}
-		if hdr.Name != "_go_.o" {
-			continue
+		switch hdr.Name {
+		case "_go_.o":
+			fingerprint, err := readObjectFingerprint(io.LimitReader(rd, hdr.Size))
+			if err != nil {
+				return "", fmt.Errorf("reading Go object %q in %q: %w", hdr.Name, filename, err)
+			}
+			return fingerprint, nil
+		case "__.PKGDEF":
+			if fp, ok := readExportDataFingerprint(io.LimitReader(rd, hdr.Size)); ok {
+				exportFingerprint = fp
+			}
 		}
-		fingerprint, err := readObjectFingerprint(io.LimitReader(rd, hdr.Size))
-		if err != nil {
-			return "", fmt.Errorf("reading Go object %q in %q: %w", hdr.Name, filename, err)
-		}
-		return fingerprint, nil
 	}
+}
+
+// readExportDataFingerprint extracts the 8-byte linker fingerprint from the
+// end of a unified binary export section in __.PKGDEF. On Go 1.28 and newer,
+// compile's -importcfg points to export-only archives that contain __.PKGDEF
+// without _go_.o.
+func readExportDataFingerprint(r io.Reader) (string, bool) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return "", false
+	}
+	if !bytes.HasSuffix(data, []byte(exportDataEnd)) {
+		return "", false
+	}
+	start := bytes.Index(data, []byte(exportDataStart))
+	if start < 0 {
+		return "", false
+	}
+	payload := data[start+len(exportDataStart) : len(data)-len(exportDataEnd)]
+	if len(payload) < 1+fingerprintSize {
+		return "", false
+	}
+	if payload[0] != 'u' && payload[0] != 'p' {
+		return "", false
+	}
+	return hex.EncodeToString(payload[len(payload)-fingerprintSize:]), true
 }
 
 // readObjectFingerprint scans the variable-length textual header of a _go_.o

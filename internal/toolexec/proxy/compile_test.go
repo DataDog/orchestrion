@@ -273,3 +273,26 @@ func TestCompileCommandToolchainVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestCompileCommandObjDirAndLinkObj(t *testing.T) {
+	t.Run("prefers importcfg dir over output dir", func(t *testing.T) {
+		var flags compileFlagSet
+		pos, err := flags.parse([]string{
+			"-o", "/work/export/b002.a",
+			"-linkobj", "/work/b002/_go_.o",
+			"-importcfg", "/work/b002/importcfg",
+			"a.go",
+		})
+		require.NoError(t, err)
+		require.Equal(t, []string{"a.go"}, pos)
+		require.Equal(t, "/work/export/b002.a", flags.Output)
+		require.Equal(t, "/work/b002/_go_.o", flags.LinkObj)
+		cmd := CompileCommand{Flags: flags}
+		require.Equal(t, "/work/b002", cmd.ObjDir())
+	})
+
+	t.Run("falls back to output dir when importcfg is empty", func(t *testing.T) {
+		cmd := CompileCommand{Flags: compileFlagSet{Output: "/work/b002/_pkg_.a"}}
+		require.Equal(t, "/work/b002", cmd.ObjDir())
+	})
+}
