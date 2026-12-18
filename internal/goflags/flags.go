@@ -43,6 +43,11 @@ type CommandFlags struct {
 	// TestPackagesWithoutTests lists command-line packages that go test covers in
 	// their ordinary form because they contain no test files.
 	TestPackagesWithoutTests []string
+	// GoFiles lists the absolute paths of the .go files given on the command
+	// line, if the command names a list of files instead of package patterns.
+	// Go builds such a list as one synthetic package named
+	// "command-line-arguments", which `go list` cannot load by name.
+	GoFiles []string
 }
 
 var (
@@ -185,6 +190,7 @@ func (f CommandFlags) Except(remove ...string) CommandFlags {
 		Unknown:                  f.Unknown,
 		TestCoverpkgInferred:     f.TestCoverpkgInferred,
 		TestPackagesWithoutTests: slices.Clone(f.TestPackagesWithoutTests),
+		GoFiles:                  slices.Clone(f.GoFiles),
 	}
 
 	res.Short = make(map[string]struct{}, len(f.Short))
@@ -538,12 +544,44 @@ func parseCommandFlags(ctx context.Context, wd string, args []string, goVersion 
 		}
 	}
 
+	goFiles, err := commandLineGoFiles(wd, positional)
+	if err != nil {
+		return flags, fmt.Errorf("resolving .go file arguments: %w", err)
+	}
+	flags.GoFiles = goFiles
+
 	if err := flags.inferCoverpkg(ctx, wd, command, positional); err != nil {
 		return flags, err
 	}
 
 	log.Trace().Any("flags", flags).Msg("Parsed flags")
 	return flags, nil
+}
+
+// commandLineGoFiles returns the absolute paths of the positional arguments if
+// they are all .go files, as cmd/go does to decide that the arguments name a
+// file list. It returns nil if the arguments are package patterns.
+func commandLineGoFiles(wd string, positional []string) ([]string, error) {
+	if len(positional) == 0 {
+		return nil, nil
+	}
+	for _, arg := range positional {
+		if !strings.HasSuffix(arg, ".go") {
+			return nil, nil
+		}
+	}
+	files := make([]string, 0, len(positional))
+	for _, arg := range positional {
+		if !filepath.IsAbs(arg) {
+			arg = filepath.Join(wd, arg)
+		}
+		abs, err := filepath.Abs(arg)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, abs)
+	}
+	return files, nil
 }
 
 // inferCoverpkg will add the necessary `-coverpkg` argument if the `-cover` flags is present and

@@ -784,6 +784,46 @@ func TestParseArtifactsByGoVersion(t *testing.T) {
 	}
 }
 
+func TestParseGoFiles(t *testing.T) {
+	t.Setenv("GOFLAGS", "")
+	wd := t.TempDir()
+	absFile := filepath.Join(t.TempDir(), "abs_test.go")
+
+	for name, tc := range map[string]struct {
+		args     []string
+		expected []string
+	}{
+		"test file list": {
+			args:     []string{"test", "-v", "sample.go", "sample_test.go", "-run", "TestX"},
+			expected: []string{filepath.Join(wd, "sample.go"), filepath.Join(wd, "sample_test.go")},
+		},
+		"absolute file": {
+			args:     []string{"test", absFile},
+			expected: []string{absFile},
+		},
+		"build file list": {
+			args:     []string{"build", "main.go"},
+			expected: []string{filepath.Join(wd, "main.go")},
+		},
+		"package pattern": {
+			args: []string{"test", "./..."},
+		},
+		"mixed arguments": {
+			args: []string{"test", "sample_test.go", "./pkg"},
+		},
+		"no arguments": {
+			args: []string{"test"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			flags, err := parseCommandFlags(context.Background(), wd, tc.args, "go1.27.0")
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, flags.GoFiles)
+			assert.Equal(t, tc.expected, flags.Except("-v").GoFiles)
+		})
+	}
+}
+
 func TestTestFlagSupported(t *testing.T) {
 	for name, tc := range map[string]struct {
 		goVersion string
