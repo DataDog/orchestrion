@@ -52,8 +52,11 @@ type (
 		// ModifiedFile is called to determine the output file name for a modified file. If nil, the input file is modified
 		// in-place.
 		ModifiedFile func(string) string
-		// Lookup is a function that resolves and imported package's archive file.
+		// Lookup is a function that resolves an imported package's export data.
 		Lookup importer.Lookup
+		// ResolvePackageName optionally returns a package's declared name directly
+		// without decoding full export data.
+		ResolvePackageName func(path string) (string, error)
 		// RootConfig is the root configuration value to use.
 		RootConfig map[string]string
 
@@ -124,6 +127,10 @@ func (i *Injector) InjectFiles(ctx gocontext.Context, files []string, aspects []
 		return nil, context.GoLangVersion{}, err
 	}
 
+	if lr, ok := i.restorerResolver.(*lookupResolver); ok {
+		lr.setImporter(typeCheckRes.Importer)
+	}
+
 	var (
 		wg           sync.WaitGroup
 		errs         []error
@@ -186,7 +193,10 @@ func (i *Injector) validate() error {
 	}
 
 	// Initialize the restorerResolver field, too...
-	i.restorerResolver = &lookupResolver{lookup: i.Lookup}
+	i.restorerResolver = &lookupResolver{
+		lookup:      i.Lookup,
+		resolveName: i.ResolvePackageName,
+	}
 
 	return err
 }
