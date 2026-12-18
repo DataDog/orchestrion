@@ -8,11 +8,13 @@ package pkgs
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/DataDog/orchestrion/internal/binpath"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -152,16 +154,20 @@ func TestBuildReverseTestVariantStandaloneRoot(t *testing.T) {
 	writeFile("root/root.go", "package root\n\nimport \"example.com/reverse/target\"\n\nconst Value = target.Value\n")
 
 	config := packages.Config{
-		Dir: dir,
-		Env: append(os.Environ(), "GOWORK=off", "GOFLAGS="),
-		Mode: packages.NeedName | packages.NeedImports | packages.NeedDeps |
-			packages.NeedExportFile | packages.NeedForTest,
+		Context:    context.Background(),
+		Dir:        dir,
+		Env:        append(os.Environ(), "GOWORK=off", "GOFLAGS="),
+		BuildFlags: []string{fmt.Sprintf("-toolexec=%q toolexec", binpath.Orchestrion)},
+		Mode:       packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedDeps | packages.NeedForTest,
 	}
 	loaded, err := packages.Load(&config, target)
 	require.NoError(t, err)
 	require.NoError(t, packageErrors(loaded))
 	selected := findPackage(collectPackages(loaded), target)
 	require.NotNil(t, selected)
+	captured, err := buildAndCaptureOrdinaryArchives(config.Context, config, target, selected, t.TempDir())
+	require.NoError(t, err)
+	assignCapturedExportFiles(loaded, captured)
 	require.NotEmpty(t, selected.ExportFile)
 
 	result, err := buildReverseTestVariant(&ResolveRequest{

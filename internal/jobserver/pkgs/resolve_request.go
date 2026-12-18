@@ -51,6 +51,9 @@ var envIgnoreList = map[string]func(*ResolveRequest, string){
 	"TOOLEXEC_IMPORTPATH":       func(r *ResolveRequest, path string) { r.toolexecImportpath = path },
 	envVarParentID:              func(r *ResolveRequest, id string) { r.resolveParentID = id },
 	envVarResolvingTestVariants: nil,
+	envVarCaptureLinkCfg:        nil,
+	envVarCaptureMainPkg:        nil,
+	envVarCaptureMainFile:       nil,
 }
 
 type ResolveRequest struct {

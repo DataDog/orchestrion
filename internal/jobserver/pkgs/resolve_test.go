@@ -236,6 +236,13 @@ func init() {
 		return
 	}
 
+	if handled, err := pkgs.CaptureLinkFromToolArgs(context.Background(), os.Args[2:]); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	} else if handled {
+		os.Exit(0)
+	}
+
 	// We're invoked with `toolexec` so pretend we're a toolexec proxy...
 	cmd := exec.Command(os.Args[2], os.Args[3:]...)
 	cmd.Stdin = os.Stdin

@@ -48,6 +48,9 @@ func (w Weaver) OnCompileMain(ctx context.Context, cmd *proxy.CompileCommand) (e
 	if cmd.Flags.Package != "main" {
 		return nil
 	}
+	if pkgs.IsCaptureMainPackage(w.ImportPath) {
+		return nil
+	}
 	if pkgs.ResolvingTestVariants() && cmd.Flags.Package == "main" && w.isTestMain() {
 		// The nested test main only exists to make cmd/go build affected variants.
 		// Its source may come from the build cache without the _testmain.go filename.
