@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -297,6 +298,44 @@ func TestBuildAndCaptureArchivesRelativePattern(t *testing.T) {
 		}
 		assert.Equal(t, fingerprint(plain["example.com/relcapture/dep"]), fingerprint(captured["example.com/relcapture/dep"]))
 		assert.NotEqual(t, fingerprint(plain["example.com/relcapture"]), fingerprint(captured["example.com/relcapture"]))
+	})
+
+	t.Run("synthetic-main-compiler-flag-scope", func(t *testing.T) {
+		tool, err := os.Executable()
+		require.NoError(t, err)
+		linkCfg := cfg
+		linkCfg.BuildFlags = []string{"-toolexec=" + strconv.Quote(tool) + " toolexec"}
+		plain, err := buildAndCaptureOrdinaryArchives(t.Context(), linkCfg, ".", loaded[0], t.TempDir())
+		require.NoError(t, err)
+
+		scopedCfg := linkCfg
+		scopedCfg.BuildFlags = append(slices.Clone(linkCfg.BuildFlags), "-gcflags=-l")
+		expected, err := buildAndCaptureLibraryArchives(t.Context(), scopedCfg, ".", loaded[0], t.TempDir())
+		require.NoError(t, err)
+
+		fingerprint := func(t *testing.T, path string) string {
+			t.Helper()
+			value, err := archive.Fingerprint(path)
+			require.NoError(t, err)
+			return value
+		}
+		const rootPath, depPath = "example.com/relcapture", "example.com/relcapture/dep"
+		require.NotEqual(t, fingerprint(t, plain[rootPath]), fingerprint(t, expected[rootPath]))
+		check := func(t *testing.T, config packages.Config) {
+			t.Helper()
+			captured, err := buildAndCaptureOrdinaryArchives(t.Context(), config, ".", loaded[0], t.TempDir())
+			require.NoError(t, err)
+			assert.Equal(t, fingerprint(t, expected[rootPath]), fingerprint(t, captured[rootPath]))
+			assert.Equal(t, fingerprint(t, plain[depPath]), fingerprint(t, captured[depPath]))
+		}
+		t.Run("command-line", func(t *testing.T) {
+			check(t, scopedCfg)
+		})
+		t.Run("GOFLAGS", func(t *testing.T) {
+			envCfg := linkCfg
+			envCfg.Env = append(slices.Clone(linkCfg.Env), "GOFLAGS=-gcflags=-l")
+			check(t, envCfg)
+		})
 	})
 
 	t.Run("c-shared-coverage", func(t *testing.T) {

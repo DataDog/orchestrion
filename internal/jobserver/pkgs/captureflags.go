@@ -18,44 +18,60 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-// directArchiveConfig scopes command-line compiler flags to the original root.
-// It also returns flags for building each archive without a main package.
-func directArchiveConfig(ctx context.Context, config packages.Config, rootPath string) (packages.Config, []string, error) {
+type captureGoSettings struct {
+	GOFLAGS  string
+	GOOS     string
+	GOARCH   string
+	envFlags []string
+}
+
+// scopeCaptureConfig keeps command-line compiler flags on the original root
+// when capture changes the build target.
+func scopeCaptureConfig(ctx context.Context, config packages.Config, rootPath string) (packages.Config, captureGoSettings, error) {
 	cmd := exec.CommandContext(ctx, "go", "env", "-json", "GOFLAGS", "GOOS", "GOARCH")
 	cmd.Dir = config.Dir
 	cmd.Env = captureCommandEnv(config)
 	output, err := cmd.Output()
 	if err != nil {
-		return config, nil, fmt.Errorf("reading Go settings for archive capture: %w", err)
+		return config, captureGoSettings{}, fmt.Errorf("reading Go settings for archive capture: %w", err)
 	}
-	var settings struct{ GOFLAGS, GOOS, GOARCH string }
+	var settings captureGoSettings
 	if err := json.Unmarshal(output, &settings); err != nil {
-		return config, nil, fmt.Errorf("parsing Go settings for archive capture: %w", err)
+		return config, captureGoSettings{}, fmt.Errorf("parsing Go settings for archive capture: %w", err)
 	}
 	goFlags, err := quoted.Split(settings.GOFLAGS)
 	if err != nil {
-		return config, nil, fmt.Errorf("parsing GOFLAGS for archive capture: %w", err)
+		return config, captureGoSettings{}, fmt.Errorf("parsing GOFLAGS for archive capture: %w", err)
 	}
 
 	// Move compiler flags from GOFLAGS to the command line. Otherwise an
 	// unscoped GOFLAGS value would still apply to each new command-line target.
-	var envFlags, buildFlags []string
+	var buildFlags []string
 	for _, flag := range goFlags {
 		name, _, _ := splitCaptureFlag(flag)
 		if isCaptureCompilerFlag(name) {
 			buildFlags = append(buildFlags, flag)
 		} else {
-			envFlags = append(envFlags, flag)
+			settings.envFlags = append(settings.envFlags, flag)
 		}
 	}
-	filtered, err := quoted.Join(envFlags)
+	filtered, err := quoted.Join(settings.envFlags)
 	if err != nil {
-		return config, nil, fmt.Errorf("writing GOFLAGS for archive capture: %w", err)
+		return config, captureGoSettings{}, fmt.Errorf("writing GOFLAGS for archive capture: %w", err)
 	}
 	config.Env = append(cmd.Env, "GOFLAGS="+filtered)
 	config.BuildFlags = scopeCaptureCompilerFlags(append(buildFlags, config.BuildFlags...), rootPath, "", "")
+	return config, settings, nil
+}
 
-	allFlags := append(goFlags, config.BuildFlags...)
+// directArchiveConfig returns scoped settings and flags for building each
+// archive without a main package.
+func directArchiveConfig(ctx context.Context, config packages.Config, rootPath string) (packages.Config, []string, error) {
+	config, settings, err := scopeCaptureConfig(ctx, config, rootPath)
+	if err != nil {
+		return config, nil, err
+	}
+	allFlags := append(settings.envFlags, config.BuildFlags...)
 	mode := captureBuildMode(allFlags)
 	compiler := captureFlagValue(allFlags, "-compiler")
 	flags := stripCaptureConflictingFlags(config.BuildFlags)

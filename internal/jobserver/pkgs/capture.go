@@ -144,8 +144,10 @@ func buildAndCaptureOrdinaryArchives(
 	virtualFile := filepath.Join(virtualDir, dirName, "main.go")
 	source := fmt.Sprintf("package main\n\nimport _ %s\n\nfunc main() {}\n", strconv.Quote(pkgPath))
 
-	buildConfig := config
-	buildConfig.BuildFlags = slices.Clone(config.BuildFlags)
+	buildConfig, _, err := scopeCaptureConfig(ctx, config, pkgPath)
+	if err != nil {
+		return nil, err
+	}
 	cleanup, err := addTestVariantOverlays(ctx, &buildConfig, map[string]overlaySource{
 		virtualFile: {contents: []byte(source), newPackage: true},
 	})
