@@ -6,7 +6,6 @@
 package pkgs
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -23,6 +22,7 @@ import (
 	"sync"
 
 	"github.com/DataDog/orchestrion/internal/files"
+	"github.com/DataDog/orchestrion/internal/toolexec/importcfg"
 	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/tools/go/packages"
@@ -63,10 +63,11 @@ func RewriteCaptureCoverArgs(importPath string, args []string) []string {
 	if actual == "" || mainPkg == "" {
 		return args
 	}
-	suffix := string(os.PathSeparator) + mainPkg + string(os.PathSeparator) + "main.go"
+	relPath := mainPkg + string(os.PathSeparator) + "main.go"
+	suffix := string(os.PathSeparator) + relPath
 	var rewritten []string
 	for i, arg := range args {
-		if strings.HasSuffix(arg, suffix) {
+		if arg == relPath || strings.HasSuffix(arg, suffix) {
 			if rewritten == nil {
 				rewritten = slices.Clone(args)
 			}
@@ -98,22 +99,27 @@ func buildAndCaptureOrdinaryArchives(
 		})
 	}
 
-	// Under -cover, cmd/go automatically imports runtime/coverage (which imports
-	// os) into every main package. If pattern's closure does not already depend
-	// on os (for example, low-level packages woven into os itself), wrapping
-	// pattern in a synthetic main would introduce a false dependency on os and
-	// deadlock nbt. Build library archives directly with `go build -o` instead.
-	if buildFlagsHaveCoverage(config.BuildFlags) && (root == nil || !closureContains(root, "os")) {
-		return buildAndCaptureLibraryArchives(ctx, config, pattern, root, tempDir)
+	pkgPath := pattern
+	if root != nil && root.PkgPath != "" {
+		pkgPath = root.PkgPath
 	}
 
-	key := sha256.Sum256([]byte(pattern))
+	// Under -cover, cmd/go adds runtime/coverage and its stdlib closure to every
+	// main package. If the closure does not already depend on runtime/coverage,
+	// a synthetic main adds new stdlib dependencies and can deadlock nbt when
+	// any of those packages are woven. Build library archives directly with
+	// `go build -o` instead.
+	if buildFlagsHaveCoverage(config.BuildFlags) && (root == nil || !closureContains(root, "runtime/coverage")) {
+		return buildAndCaptureLibraryArchives(ctx, config, pkgPath, root, tempDir)
+	}
+
+	key := sha256.Sum256([]byte(pkgPath))
 	dirName := "zz_orchestrion_resolve_" + hex.EncodeToString(key[:8])
 
 	virtualDir := config.Dir
 	buildPattern := "./" + dirName
-	if restrictedPrefix, restricted, err := internalParentDir(pattern, root); err != nil {
-		return buildAndCaptureInternalModuleCacheArchives(ctx, config, pattern, root, tempDir)
+	if restrictedPrefix, restricted, err := internalParentDir(pkgPath, root); err != nil {
+		return buildAndCaptureInternalModuleCacheArchives(ctx, config, pkgPath, root, tempDir)
 	} else if restricted {
 		// Check whether the parent of `internal` is under GOMODCACHE or GOROOT,
 		// where cmd/go forbids -overlay files.
@@ -123,14 +129,14 @@ func buildAndCaptureOrdinaryArchives(
 		}
 		candidateFile := filepath.Join(restrictedPrefix.dir, dirName, "main.go")
 		if err := rejectUnsupportedOverlayPath(roots, candidateFile, true); err != nil {
-			return buildAndCaptureInternalModuleCacheArchives(ctx, config, pattern, root, tempDir)
+			return buildAndCaptureInternalModuleCacheArchives(ctx, config, pkgPath, root, tempDir)
 		}
 		virtualDir = restrictedPrefix.dir
 		buildPattern = restrictedPrefix.importPath + "/" + dirName
 	}
 
 	virtualFile := filepath.Join(virtualDir, dirName, "main.go")
-	source := fmt.Sprintf("package main\n\nimport _ %s\n\nfunc main() {}\n", strconv.Quote(pattern))
+	source := fmt.Sprintf("package main\n\nimport _ %s\n\nfunc main() {}\n", strconv.Quote(pkgPath))
 
 	buildConfig := config
 	buildConfig.BuildFlags = slices.Clone(config.BuildFlags)
@@ -340,13 +346,18 @@ func buildAndCaptureLibraryArchives(
 		return outArchive, nil
 	}
 
-	// Build the root pattern first so Go compiles the entire transitive closure
-	// into GOCACHE in a single invocation.
-	rootArchive, err := buildOne(ctx, pattern)
+	rootPkgPath := pattern
+	if root != nil && root.PkgPath != "" {
+		rootPkgPath = root.PkgPath
+	}
+
+	// Build the root package first so Go compiles the entire transitive closure
+	// into GOCACHE in one invocation.
+	rootArchive, err := buildOne(ctx, rootPkgPath)
 	if err != nil {
 		return nil, err
 	}
-	captured := map[string]string{pattern: rootArchive}
+	captured := map[string]string{rootPkgPath: rootArchive}
 
 	if root == nil {
 		return captured, nil
@@ -354,7 +365,7 @@ func buildAndCaptureLibraryArchives(
 
 	var deps []string
 	for _, pkg := range collectPackages([]*packages.Package{root}) {
-		if pkg.PkgPath == "" || pkg.PkgPath == "unsafe" || pkg.PkgPath == pattern {
+		if pkg.PkgPath == "" || pkg.PkgPath == "unsafe" || pkg.PkgPath == rootPkgPath {
 			continue
 		}
 		deps = append(deps, pkg.PkgPath)
@@ -489,17 +500,24 @@ func runCaptureCommand(
 	return captured, nil
 }
 
-// stripCaptureConflictingFlags removes -o and -ldflags from buildFlags so
-// runCaptureCommand can supply its own output path and link-cache nonce.
+// stripCaptureConflictingFlags removes -o, -ldflags, and -buildvcs (including
+// double-dash forms) from buildFlags so capture commands can supply their own
+// output path, link-cache nonce, and -buildvcs=false setting.
 func stripCaptureConflictingFlags(buildFlags []string) []string {
 	out := make([]string, 0, len(buildFlags))
 	for i := 0; i < len(buildFlags); i++ {
 		flag := buildFlags[i]
 		name, _, assigned := strings.Cut(flag, "=")
-		if name == "-o" || name == "-ldflags" {
+		if strings.HasPrefix(name, "--") {
+			name = name[1:]
+		}
+		switch name {
+		case "-o", "-ldflags":
 			if !assigned && i+1 < len(buildFlags) {
 				i++
 			}
+			continue
+		case "-buildvcs":
 			continue
 		}
 		out = append(out, flag)
@@ -551,6 +569,53 @@ func assignCapturedExportFiles(roots []*packages.Package, captured map[string]st
 	}
 }
 
+// CaptureLinkImportCfg parses importCfgPath, copies any archives inside
+// workDir so they outlive cmd/go's temporary $WORK directory, and writes the
+// import-path-to-archive map to capturePath.
+func CaptureLinkImportCfg(ctx context.Context, importCfgPath string, workDir string, capturePath string) error {
+	reg, err := importcfg.ParseFile(ctx, importCfgPath)
+	if err != nil {
+		return fmt.Errorf("parsing %q for archive capture: %w", importCfgPath, err)
+	}
+
+	if workDir != "" {
+		workDir = filepath.Clean(workDir)
+	}
+	archiveDir := filepath.Join(filepath.Dir(capturePath), "archives")
+	captured := make(map[string]string, len(reg.PackageFile))
+	for importPath, archivePath := range reg.PackageFile {
+		if archivePath == "" {
+			continue
+		}
+		cleanPath := filepath.Clean(archivePath)
+		if workDir != "" && (cleanPath == workDir || strings.HasPrefix(cleanPath, workDir+string(os.PathSeparator))) {
+			if err := os.MkdirAll(archiveDir, 0o755); err != nil {
+				return fmt.Errorf("creating archive capture directory %q: %w", archiveDir, err)
+			}
+			sum := sha256.Sum256([]byte(importPath + "\x00" + cleanPath))
+			dest := filepath.Join(archiveDir, hex.EncodeToString(sum[:16])+".a")
+			if err := files.Copy(ctx, cleanPath, dest); err != nil {
+				return fmt.Errorf("persisting work-local archive %q for %q: %w", cleanPath, importPath, err)
+			}
+			archivePath = dest
+		}
+		captured[importPath] = archivePath
+	}
+
+	data, err := json.Marshal(captured)
+	if err != nil {
+		return fmt.Errorf("encoding captured archive map: %w", err)
+	}
+	tmpPath := capturePath + ".tmp"
+	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
+		return fmt.Errorf("writing captured archive map %q: %w", tmpPath, err)
+	}
+	if err := os.Rename(tmpPath, capturePath); err != nil {
+		return fmt.Errorf("committing captured archive map %q: %w", capturePath, err)
+	}
+	return nil
+}
+
 // CaptureLinkFromToolArgs inspects a toolexec tool invocation (tool path + args).
 // When the tool is `link`, `-importcfg` is present, and ORCHESTRION_CAPTURE_LINKCFG
 // is set, it writes the packagefile map to the capture file and returns (true, nil).
@@ -579,53 +644,8 @@ func CaptureLinkFromToolArgs(ctx context.Context, args []string) (bool, error) {
 	}
 
 	workDir := filepath.Clean(filepath.Dir(filepath.Dir(importCfgPath)))
-	f, err := os.Open(importCfgPath)
-	if err != nil {
-		return true, fmt.Errorf("opening %q: %w", importCfgPath, err)
-	}
-	defer f.Close()
-
-	archiveDir := filepath.Join(filepath.Dir(capturePath), "archives")
-	captured := make(map[string]string)
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		rest, ok := strings.CutPrefix(line, "packagefile ")
-		if !ok {
-			continue
-		}
-		importPath, archivePath, ok := strings.Cut(rest, "=")
-		if !ok || importPath == "" || archivePath == "" {
-			continue
-		}
-		cleanPath := filepath.Clean(archivePath)
-		if workDir != "" && (cleanPath == workDir || strings.HasPrefix(cleanPath, workDir+string(os.PathSeparator))) {
-			if err := os.MkdirAll(archiveDir, 0o755); err != nil {
-				return true, fmt.Errorf("creating archive capture directory %q: %w", archiveDir, err)
-			}
-			sum := sha256.Sum256([]byte(importPath + "\x00" + cleanPath))
-			dest := filepath.Join(archiveDir, hex.EncodeToString(sum[:16])+".a")
-			if err := files.Copy(ctx, cleanPath, dest); err != nil {
-				return true, fmt.Errorf("persisting work-local archive %q for %q: %w", cleanPath, importPath, err)
-			}
-			archivePath = dest
-		}
-		captured[importPath] = archivePath
-	}
-	if err := scanner.Err(); err != nil {
-		return true, fmt.Errorf("reading %q: %w", importCfgPath, err)
-	}
-
-	data, err := json.Marshal(captured)
-	if err != nil {
-		return true, fmt.Errorf("encoding captured archive map: %w", err)
-	}
-	tmpPath := capturePath + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
-		return true, fmt.Errorf("writing captured archive map %q: %w", tmpPath, err)
-	}
-	if err := os.Rename(tmpPath, capturePath); err != nil {
-		return true, fmt.Errorf("committing captured archive map %q: %w", capturePath, err)
+	if err := CaptureLinkImportCfg(ctx, importCfgPath, workDir, capturePath); err != nil {
+		return true, err
 	}
 	return true, nil
 }

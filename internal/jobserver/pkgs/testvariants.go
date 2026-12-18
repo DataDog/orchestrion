@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/DataDog/orchestrion/internal/toolexec/archive"
 	"golang.org/x/tools/go/packages"
 )
 
@@ -182,8 +183,22 @@ func resolveTestTargetProvenance(ctx context.Context, req *ResolveRequest, resp 
 		if coveredArchive == "" {
 			return nil, fmt.Errorf("Go did not produce an export archive for covered test target %q", req.TestVariantFor)
 		}
-		if coveredArchive == resp[req.TestVariantFor].ExportFile {
+		ordinaryArchive := resp[req.TestVariantFor].ExportFile
+		if coveredArchive == ordinaryArchive {
 			return resp, nil
+		}
+		if ordinaryArchive != "" {
+			coveredFingerprint, err := archive.Fingerprint(coveredArchive)
+			if err != nil {
+				return nil, fmt.Errorf("fingerprinting covered test target %q: %w", req.TestVariantFor, err)
+			}
+			ordinaryFingerprint, err := archive.Fingerprint(ordinaryArchive)
+			if err != nil {
+				return nil, fmt.Errorf("fingerprinting ordinary archive for %q: %w", req.TestVariantFor, err)
+			}
+			if coveredFingerprint == ordinaryFingerprint {
+				return resp, nil
+			}
 		}
 	}
 	if variant == nil {
