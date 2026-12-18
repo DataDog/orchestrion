@@ -56,7 +56,7 @@ func (f *compileFlagSet) parse(args []string) ([]string, error) {
 	flagSet.String("json", "", "version,file for JSON compiler/optimizer detail output")
 	flagSet.Bool("l", false, "disable inlining")
 	flagSet.StringVar(&f.Lang, "lang", "", "Go language version source code expects")
-	flagSet.String("linkobj", "", "write linker-specific object to file")
+	flagSet.StringVar(&f.LinkObj, "linkobj", "", "write linker-specific object to file")
 	flagSet.Bool("linkshared", false, "generate code that will be linked against Go shared libraries")
 	flagSet.Bool("live", false, "debug liveness analysis")
 	flagSet.Bool("m", false, "print optimization decisions")

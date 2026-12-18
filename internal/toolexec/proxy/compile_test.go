@@ -122,6 +122,76 @@ func TestParseCompile(t *testing.T) {
 			require.Equal(t, tc.goFiles, cmd.GoFiles())
 		})
 	}
+
+	t.Run("linkobj_reuse", func(t *testing.T) {
+		ctx := gocontext.Background()
+		newStage := func(t *testing.T, name string) (string, string) {
+			t.Helper()
+			stage := filepath.Join(work, name)
+			require.NoError(t, os.MkdirAll(stage, 0o755))
+			importCfg := filepath.Join(stage, "importcfg")
+			require.NoError(t, os.WriteFile(importCfg, nil, 0o644))
+			return stage, importCfg
+		}
+
+		t.Run("reuses cached archive and linkobj", func(t *testing.T) {
+			stage1, importCfg1 := newStage(t, "reuse-b001")
+			out1 := filepath.Join(stage1, "export.a")
+			linkObj1 := filepath.Join(stage1, "_go_.o")
+
+			cmd1, err := parseCompileCommand(ctx, "example.com/pkg/reuse", []string{
+				"/path/compile", "-o", out1, "-linkobj", linkObj1, "-p", "reuse", "-buildid", "bid-reuse", "-importcfg", importCfg1, "a.go",
+			})
+			require.NoError(t, err)
+			require.NotNil(t, cmd1)
+
+			require.NoError(t, os.WriteFile(out1, []byte("export-archive-bytes"), 0o644))
+			require.NoError(t, os.WriteFile(linkObj1, []byte("linkobj-bytes"), 0o644))
+			require.NoError(t, cmd1.Close(ctx, nil))
+
+			stage2, importCfg2 := newStage(t, "reuse-b002")
+			out2 := filepath.Join(stage2, "export.a")
+			linkObj2 := filepath.Join(stage2, "_go_.o")
+
+			cmd2, err := parseCompileCommand(ctx, "example.com/pkg/reuse", []string{
+				"/path/compile", "-o", out2, "-linkobj", linkObj2, "-p", "reuse", "-buildid", "bid-reuse", "-importcfg", importCfg2, "a.go",
+			})
+			require.NoError(t, err)
+			require.Nil(t, cmd2)
+
+			gotOut, err := os.ReadFile(out2)
+			require.NoError(t, err)
+			require.Equal(t, []byte("export-archive-bytes"), gotOut)
+
+			gotLinkObj, err := os.ReadFile(linkObj2)
+			require.NoError(t, err)
+			require.Equal(t, []byte("linkobj-bytes"), gotLinkObj)
+		})
+
+		t.Run("errors when cached artifacts lack linkobj", func(t *testing.T) {
+			stage1, importCfg1 := newStage(t, "missing-b001")
+			out1 := filepath.Join(stage1, "export.a")
+
+			cmd1, err := parseCompileCommand(ctx, "example.com/pkg/missing", []string{
+				"/path/compile", "-o", out1, "-p", "missing", "-buildid", "bid-missing", "-importcfg", importCfg1, "a.go",
+			})
+			require.NoError(t, err)
+			require.NotNil(t, cmd1)
+
+			require.NoError(t, os.WriteFile(out1, []byte("export-archive-bytes"), 0o644))
+			require.NoError(t, cmd1.Close(ctx, nil))
+
+			stage2, importCfg2 := newStage(t, "missing-b002")
+			out2 := filepath.Join(stage2, "export.a")
+			linkObj2 := filepath.Join(stage2, "_go_.o")
+
+			cmd2, err := parseCompileCommand(ctx, "example.com/pkg/missing", []string{
+				"/path/compile", "-o", out2, "-linkobj", linkObj2, "-p", "missing", "-buildid", "bid-missing", "-importcfg", importCfg2, "a.go",
+			})
+			require.Nil(t, cmd2)
+			require.ErrorContains(t, err, `missing "_go_.o" object in re-usable artifacts`)
+		})
+	})
 }
 
 func TestTestMainIdentitySurvivesSourceRewrite(t *testing.T) {
@@ -272,4 +342,34 @@ func TestCompileCommandToolchainVersion(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCompileCommandObjDirAndLinkObj(t *testing.T) {
+	work := t.TempDir()
+	wantObjDir := filepath.Join(work, "b002")
+
+	t.Run("prefers importcfg dir over output dir", func(t *testing.T) {
+		exportArchive := filepath.Join(work, "export", "b002.a")
+		linkObj := filepath.Join(wantObjDir, "_go_.o")
+		importCfg := filepath.Join(wantObjDir, "importcfg")
+
+		var flags compileFlagSet
+		pos, err := flags.parse([]string{
+			"-o", exportArchive,
+			"-linkobj", linkObj,
+			"-importcfg", importCfg,
+			"a.go",
+		})
+		require.NoError(t, err)
+		require.Equal(t, []string{"a.go"}, pos)
+		require.Equal(t, exportArchive, flags.Output)
+		require.Equal(t, linkObj, flags.LinkObj)
+		cmd := CompileCommand{Flags: flags}
+		require.Equal(t, wantObjDir, cmd.ObjDir())
+	})
+
+	t.Run("falls back to output dir when importcfg is empty", func(t *testing.T) {
+		cmd := CompileCommand{Flags: compileFlagSet{Output: filepath.Join(wantObjDir, "_pkg_.a")}}
+		require.Equal(t, wantObjDir, cmd.ObjDir())
+	})
 }

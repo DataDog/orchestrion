@@ -61,6 +61,111 @@ func TestFingerprintWithLongBuildID(t *testing.T) {
 	assert.NotEqual(t, strings.Repeat("0", fingerprintSize*2), longFingerprint)
 }
 
+func TestFingerprintMatchesExportOnlyArchive(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "subject.go")
+	require.NoError(t, os.WriteFile(source, []byte("package subject\nconst Value = 42\n"), 0o644))
+
+	packed := filepath.Join(dir, "packed.a")
+	cmd := exec.Command("go", "tool", "compile", "-pack", "-o", packed, source)
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(output))
+
+	exportOnly := filepath.Join(dir, "export.a")
+	linkObj := filepath.Join(dir, "_go_.o")
+	cmd = exec.Command("go", "tool", "compile", "-pack", "-o", exportOnly, "-linkobj", linkObj, source)
+	output, err = cmd.CombinedOutput()
+	require.NoError(t, err, string(output))
+
+	packedFP, err := Fingerprint(packed)
+	require.NoError(t, err)
+	exportFP, err := Fingerprint(exportOnly)
+	require.NoError(t, err)
+	assert.Equal(t, packedFP, exportFP)
+}
+
+func TestFingerprintExportDataEdgeCases(t *testing.T) {
+	t.Run("valid format tags", func(t *testing.T) {
+		for _, tag := range []byte{exportFormatUnified, exportFormatExportOnly} {
+			t.Run(string(tag), func(t *testing.T) {
+				pkgdef := append([]byte("pkg header\n$$B\n"), tag)
+				pkgdef = append(pkgdef, []byte("body\x01\x23\x45\x67\x89\xab\xcd\xef\n$$\n")...)
+				path := writeArchiveEntry(t, "__.PKGDEF", pkgdef)
+
+				fp, err := Fingerprint(path)
+				require.NoError(t, err)
+				assert.Equal(t, "0123456789abcdef", fp)
+			})
+		}
+	})
+
+	malformedCases := []struct {
+		name   string
+		pkgdef []byte
+	}{
+		{name: "overlapping delimiters", pkgdef: []byte("\n$$B\n$$\n")},
+		{name: "missing end delimiter", pkgdef: []byte("pkg header\n$$B\nu\x01\x23\x45\x67\x89\xab\xcd\xef")},
+		{name: "truncated payload", pkgdef: []byte("pkg header\n$$B\nu\x01\x23\x45\n$$\n")},
+		{name: "unknown format byte", pkgdef: []byte("pkg header\n$$B\nx\x01\x23\x45\x67\x89\xab\xcd\xef\n$$\n")},
+	}
+	for _, tt := range malformedCases {
+		t.Run(tt.name, func(t *testing.T) {
+			path := writeArchiveEntry(t, "__.PKGDEF", tt.pkgdef)
+			_, err := Fingerprint(path)
+			require.ErrorIs(t, err, errMalformedExportData)
+			_, err = CompatibilityFingerprint(path)
+			require.ErrorIs(t, err, errMalformedExportData)
+		})
+	}
+}
+
+func TestFingerprintPrefersGoObjectOverExportData(t *testing.T) {
+	validPkgDef := []byte("pkg header\n$$B\nu\xaa\xaa\xaa\xaa\xaa\xaa\xaa\xaa\n$$\n")
+
+	t.Run("valid _go_.o overrides __.PKGDEF", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "subject.a")
+		file, err := os.Create(path)
+		require.NoError(t, err)
+		writer := ar.NewWriter(file)
+		require.NoError(t, writer.WriteGlobalHeader())
+
+		require.NoError(t, writer.WriteHeader(&ar.Header{Name: "__.PKGDEF", Mode: 0o644, Size: int64(len(validPkgDef))}))
+		_, err = writer.Write(validPkgDef)
+		require.NoError(t, err)
+
+		object := []byte("go object header\n!\n\x00go120ld\x01\x23\x45\x67\x89\xab\xcd\xef")
+		require.NoError(t, writer.WriteHeader(&ar.Header{Name: "_go_.o", Mode: 0o644, Size: int64(len(object))}))
+		_, err = writer.Write(object)
+		require.NoError(t, err)
+		require.NoError(t, file.Close())
+
+		fp, err := Fingerprint(path)
+		require.NoError(t, err)
+		assert.Equal(t, "0123456789abcdef", fp)
+	})
+
+	t.Run("malformed _go_.o fails instead of falling back to __.PKGDEF", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "subject.a")
+		file, err := os.Create(path)
+		require.NoError(t, err)
+		writer := ar.NewWriter(file)
+		require.NoError(t, writer.WriteGlobalHeader())
+
+		require.NoError(t, writer.WriteHeader(&ar.Header{Name: "__.PKGDEF", Mode: 0o644, Size: int64(len(validPkgDef))}))
+		_, err = writer.Write(validPkgDef)
+		require.NoError(t, err)
+
+		badObject := []byte("go object header without terminator")
+		require.NoError(t, writer.WriteHeader(&ar.Header{Name: "_go_.o", Mode: 0o644, Size: int64(len(badObject))}))
+		_, err = writer.Write(badObject)
+		require.NoError(t, err)
+		require.NoError(t, file.Close())
+
+		_, err = Fingerprint(path)
+		require.ErrorIs(t, err, errMalformedGoObject)
+	})
+}
+
 func TestFingerprintErrors(t *testing.T) {
 	fingerprint, err := Fingerprint(filepath.Join(t.TempDir(), "missing.a"))
 	assert.Empty(t, fingerprint)

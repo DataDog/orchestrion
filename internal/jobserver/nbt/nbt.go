@@ -120,6 +120,7 @@ type (
 const (
 	LabelArchive Label = "_pkg_.a"
 	LabelAsmhdr  Label = "go_asm.h"
+	LabelLinkObj Label = "_go_.o"
 )
 
 func (StartRequest) Subject() string           { return startSubject }
