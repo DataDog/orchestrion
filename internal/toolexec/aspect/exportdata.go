@@ -43,22 +43,28 @@ type exportDataLookup struct {
 	entries    map[string]pkgs.PackageExportData
 }
 
-func newExportDataLookup(
+func (w Weaver) exportDataForTest(isTestMain bool) string {
+	if isTestMain && w.isTestMain() {
+		return w.packageUnderTest()
+	}
+	if strings.HasSuffix(w.Variant, testMainSuffix) {
+		return strings.TrimSuffix(w.Variant, testMainSuffix)
+	}
+	return ""
+}
+
+func (w Weaver) newExportDataLookup(
 	ctx context.Context,
 	js *client.Client,
 	dir string,
-	variant string,
+	isTestMain bool,
 	imports importcfg.ImportConfig,
 ) *exportDataLookup {
-	var forTest string
-	if strings.HasSuffix(variant, testMainSuffix) {
-		forTest = strings.TrimSuffix(variant, testMainSuffix)
-	}
 	return &exportDataLookup{
 		ctx:     ctx,
 		js:      js,
 		dir:     dir,
-		forTest: forTest,
+		forTest: w.exportDataForTest(isTestMain),
 		imports: imports,
 		entries: make(map[string]pkgs.PackageExportData),
 	}
