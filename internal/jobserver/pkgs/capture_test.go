@@ -8,10 +8,14 @@ package pkgs
 import (
 	"context"
 	"encoding/json"
+	"go/build"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"testing"
 
+	"github.com/DataDog/orchestrion/internal/toolexec/archive"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/tools/go/packages"
@@ -236,8 +240,9 @@ func TestBuildAndCaptureArchivesRelativePattern(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, []byte(contents), 0o644))
 	}
 	writeFile("go.mod", "module example.com/relcapture\n\ngo 1.25\n")
-	writeFile("dep/dep.go", "package dep\n\nconst Value = 7\n")
-	writeFile("root.go", "package relcapture\n\nimport \"example.com/relcapture/dep\"\n\nconst Value = dep.Value\n")
+	writeFile("dep/dep.go", "package dep\n\nfunc Value() int { return 7 }\n")
+	writeFile("root.go", "package relcapture\n\nimport \"example.com/relcapture/dep\"\n\nfunc Value() int { return dep.Value() }\n")
+	t.Setenv("GOFLAGS", "")
 
 	cfg := packages.Config{
 		Context: context.Background(),
@@ -272,5 +277,60 @@ func TestBuildAndCaptureArchivesRelativePattern(t *testing.T) {
 		captured, err := buildAndCaptureOrdinaryArchives(t.Context(), archiveCfg, ".", loaded[0], t.TempDir())
 		require.NoError(t, err)
 		check(t, captured)
+	})
+
+	t.Run("compiler-flag-scope", func(t *testing.T) {
+		plain, err := buildAndCaptureLibraryArchives(t.Context(), cfg, ".", loaded[0], t.TempDir())
+		require.NoError(t, err)
+
+		scopedCfg := cfg
+		scopedCfg.Env = append(append([]string(nil), cfg.Env...), "GOFLAGS=-gcflags=-l")
+		scopedCfg.BuildFlags = []string{"--gcflags", "-N -l"}
+		captured, err := buildAndCaptureLibraryArchives(t.Context(), scopedCfg, ".", loaded[0], t.TempDir())
+		require.NoError(t, err)
+
+		fingerprint := func(path string) string {
+			t.Helper()
+			value, err := archive.Fingerprint(path)
+			require.NoError(t, err)
+			return value
+		}
+		assert.Equal(t, fingerprint(plain["example.com/relcapture/dep"]), fingerprint(captured["example.com/relcapture/dep"]))
+		assert.NotEqual(t, fingerprint(plain["example.com/relcapture"]), fingerprint(captured["example.com/relcapture"]))
+	})
+
+	t.Run("c-shared-coverage", func(t *testing.T) {
+		if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+			t.Skip("test covers darwin and linux code generation")
+		}
+		sharedCfg := cfg
+		sharedCfg.BuildFlags = []string{"-buildmode=c-shared", "-cover"}
+		captured, err := buildAndCaptureOrdinaryArchives(t.Context(), sharedCfg, ".", loaded[0], t.TempDir())
+		require.NoError(t, err)
+		check(t, captured)
+	})
+
+	t.Run("c-archive-fingerprints", func(t *testing.T) {
+		if (runtime.GOOS != "darwin" && runtime.GOOS != "linux") || (runtime.GOARCH != "arm64" && runtime.GOARCH != "amd64") {
+			t.Skip("test covers c-archive on darwin and linux arm64 and amd64")
+		}
+		if !build.Default.CgoEnabled {
+			t.Skip("c-archive link capture needs cgo")
+		}
+		tool, err := os.Executable()
+		require.NoError(t, err)
+		cArchiveCfg := cfg
+		cArchiveCfg.BuildFlags = []string{"-buildmode=c-archive", "-toolexec=" + strconv.Quote(tool) + " toolexec"}
+		linked, err := buildAndCaptureOrdinaryArchives(t.Context(), cArchiveCfg, ".", loaded[0], t.TempDir())
+		require.NoError(t, err)
+		direct, err := buildAndCaptureLibraryArchives(t.Context(), cArchiveCfg, ".", loaded[0], t.TempDir())
+		require.NoError(t, err)
+		for _, path := range []string{"example.com/relcapture", "example.com/relcapture/dep"} {
+			want, err := archive.Fingerprint(linked[path])
+			require.NoError(t, err)
+			got, err := archive.Fingerprint(direct[path])
+			require.NoError(t, err)
+			assert.Equal(t, want, got, path)
+		}
 	})
 }

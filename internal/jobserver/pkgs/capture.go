@@ -104,9 +104,9 @@ func buildAndCaptureOrdinaryArchives(
 		pkgPath = root.PkgPath
 	}
 
-	// Archive mode skips main packages. Build library archives directly so
-	// capture does not depend on a link step.
-	if captureBuildMode(config.BuildFlags) == "archive" {
+	// Archive and shared modes do not build main packages.
+	switch captureBuildMode(config.BuildFlags) {
+	case "archive", "shared":
 		return buildAndCaptureLibraryArchives(ctx, config, pkgPath, root, tempDir)
 	}
 
@@ -174,6 +174,10 @@ func buildAndCaptureInternalModuleCacheArchives(
 	root *packages.Package,
 	tempDir string,
 ) (map[string]string, error) {
+	config, archiveFlags, err := directArchiveConfig(ctx, config, pattern)
+	if err != nil {
+		return nil, err
+	}
 	if tempDir != "" {
 		if err := os.MkdirAll(tempDir, 0o755); err != nil {
 			return nil, fmt.Errorf("creating archive directory %q: %w", tempDir, err)
@@ -263,24 +267,8 @@ func buildAndCaptureInternalModuleCacheArchives(
 	for _, pkgPath := range remaining {
 		sum := sha256.Sum256([]byte(pkgPath))
 		outArchive := filepath.Join(archiveDir, hex.EncodeToString(sum[:16])+".a")
-		args := make([]string, 0, len(config.BuildFlags)+5)
-		args = append(args, "build", "-buildvcs=false", "-o", outArchive)
-		args = append(args, stripCaptureConflictingFlags(config.BuildFlags)...)
-		args = append(args, pkgPath)
-
-		cmd := exec.CommandContext(ctx, "go", args...)
-		cmd.Dir = config.Dir
-		env := slices.Clone(config.Env)
-		if len(env) == 0 {
-			env = os.Environ()
-		}
-		if config.Dir != "" {
-			env = append(env, "PWD="+config.Dir)
-		}
-		cmd.Env = env
-
-		if output, err := cmd.CombinedOutput(); err != nil {
-			return nil, fmt.Errorf("go build -o %s %s failed: %w\n%s", outArchive, pkgPath, err, strings.TrimSpace(string(output)))
+		if err := buildArchive(ctx, config, archiveFlags, pkgPath, outArchive); err != nil {
+			return nil, err
 		}
 		captured[pkgPath] = outArchive
 	}
@@ -317,6 +305,14 @@ func buildAndCaptureLibraryArchives(
 	root *packages.Package,
 	tempDir string,
 ) (map[string]string, error) {
+	rootPkgPath := pattern
+	if root != nil && root.PkgPath != "" {
+		rootPkgPath = root.PkgPath
+	}
+	config, archiveFlags, err := directArchiveConfig(ctx, config, rootPkgPath)
+	if err != nil {
+		return nil, err
+	}
 	if tempDir != "" {
 		if err := os.MkdirAll(tempDir, 0o755); err != nil {
 			return nil, fmt.Errorf("creating library archive directory %q: %w", tempDir, err)
@@ -330,31 +326,10 @@ func buildAndCaptureLibraryArchives(
 	buildOne := func(ctx context.Context, pkgPath string) (string, error) {
 		sum := sha256.Sum256([]byte(pkgPath))
 		outArchive := filepath.Join(archiveDir, hex.EncodeToString(sum[:16])+".a")
-		args := make([]string, 0, len(config.BuildFlags)+5)
-		args = append(args, "build", "-buildvcs=false", "-o", outArchive)
-		args = append(args, stripCaptureConflictingFlags(config.BuildFlags)...)
-		args = append(args, pkgPath)
-
-		cmd := exec.CommandContext(ctx, "go", args...)
-		cmd.Dir = config.Dir
-		env := slices.Clone(config.Env)
-		if len(env) == 0 {
-			env = os.Environ()
-		}
-		if config.Dir != "" {
-			env = append(env, "PWD="+config.Dir)
-		}
-		cmd.Env = env
-
-		if output, err := cmd.CombinedOutput(); err != nil {
-			return "", fmt.Errorf("go build -o %s %s failed: %w\n%s", outArchive, pkgPath, err, strings.TrimSpace(string(output)))
+		if err := buildArchive(ctx, config, archiveFlags, pkgPath, outArchive); err != nil {
+			return "", err
 		}
 		return outArchive, nil
-	}
-
-	rootPkgPath := pattern
-	if root != nil && root.PkgPath != "" {
-		rootPkgPath = root.PkgPath
 	}
 
 	// Build the root package first so Go compiles the entire transitive closure
@@ -398,6 +373,20 @@ func buildAndCaptureLibraryArchives(
 		return nil, err
 	}
 	return captured, nil
+}
+
+func buildArchive(ctx context.Context, config packages.Config, flags []string, pkgPath, outArchive string) error {
+	args := make([]string, 0, len(flags)+5)
+	args = append(args, "build", "-buildvcs=false", "-o", outArchive)
+	args = append(args, flags...)
+	args = append(args, pkgPath)
+	cmd := exec.CommandContext(ctx, "go", args...)
+	cmd.Dir = config.Dir
+	cmd.Env = captureCommandEnv(config)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("go build -o %s %s failed: %w\n%s", outArchive, pkgPath, err, strings.TrimSpace(string(output)))
+	}
+	return nil
 }
 
 // buildAndCaptureTestArchives builds the test binary for testTarget using
@@ -465,21 +454,18 @@ func runCaptureCommand(
 	args = append(args, opts.subcommand...)
 	args = append(args, "-o", outPath)
 	args = append(args, stripCaptureConflictingFlags(config.BuildFlags)...)
+	if captureBuildMode(config.BuildFlags) == "archive" {
+		// Archive mode has no code generation flags. Use exe rather than default,
+		// which can add position-independent code generation on some targets.
+		args = append(args, "-buildmode=exe")
+	}
 	// Force a fresh link action without affecting any compile action's cache key.
 	args = append(args, "-ldflags=-X=orchestrion/capture.nonce="+uuid.NewString())
 	args = append(args, opts.targetPattern)
 
 	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = config.Dir
-	env := slices.Clone(config.Env)
-	if len(env) == 0 {
-		env = os.Environ()
-	}
-	if config.Dir != "" {
-		// Mirror golang.org/x/tools/go/packages so cmd/go's os.Getwd() matches
-		// overlay paths when config.Dir traverses a symlink (e.g. /var -> /private/var on macOS).
-		env = append(env, "PWD="+config.Dir)
-	}
+	env := slices.Clone(captureCommandEnv(config))
 	env = append(env, envVarCaptureLinkCfg+"="+capturePath)
 	if opts.captureMainPkg != "" {
 		env = append(env, envVarCaptureMainPkg+"="+opts.captureMainPkg)
@@ -507,20 +493,7 @@ func runCaptureCommand(
 }
 
 func captureBuildMode(buildFlags []string) string {
-	var mode string
-	for i := 0; i < len(buildFlags); i++ {
-		name, value, assigned := strings.Cut(buildFlags[i], "=")
-		if name != "-buildmode" && name != "--buildmode" {
-			continue
-		}
-		if assigned {
-			mode = value
-		} else if i+1 < len(buildFlags) {
-			i++
-			mode = buildFlags[i]
-		}
-	}
-	return mode
+	return captureFlagValue(buildFlags, "-buildmode")
 }
 
 // stripCaptureConflictingFlags removes -o, -ldflags, and -buildvcs (including
@@ -530,10 +503,7 @@ func stripCaptureConflictingFlags(buildFlags []string) []string {
 	out := make([]string, 0, len(buildFlags))
 	for i := 0; i < len(buildFlags); i++ {
 		flag := buildFlags[i]
-		name, _, assigned := strings.Cut(flag, "=")
-		if strings.HasPrefix(name, "--") {
-			name = name[1:]
-		}
+		name, _, assigned := splitCaptureFlag(flag)
 		switch name {
 		case "-o", "-ldflags":
 			if !assigned && i+1 < len(buildFlags) {
