@@ -149,11 +149,11 @@ func (cmd *CompileCommand) SetLang(to context.GoLangVersion) error {
 // When -importcfg is set, its parent directory is always the package's unique
 // $WORK/bNNN directory. On Go 1.28 and newer, -o points into a shared
 // $WORK/export directory, so generated files must be placed under ObjDir.
-func (c *CompileCommand) ObjDir() string {
-	if c.Flags.ImportCfg != "" {
-		return filepath.Dir(c.Flags.ImportCfg)
+func (cmd *CompileCommand) ObjDir() string {
+	if cmd.Flags.ImportCfg != "" {
+		return filepath.Dir(cmd.Flags.ImportCfg)
 	}
-	return filepath.Dir(c.Flags.Output)
+	return filepath.Dir(cmd.Flags.Output)
 }
 
 // GoFiles returns the list of Go files passed as arguments to cmd
@@ -206,11 +206,6 @@ func (cmd *CompileCommand) attachLinkDeps(ctx gocontext.Context) (err error) {
 		return nil
 	} else if err != nil {
 		return err
-	}
-
-	orchestrionDir := filepath.Join(cmd.ObjDir(), "orchestrion")
-	if err := os.MkdirAll(orchestrionDir, 0o755); err != nil {
-		return fmt.Errorf("mkdir %q: %w", orchestrionDir, err)
 	}
 
 	var buf bytes.Buffer
@@ -333,43 +328,25 @@ func parseCompileCommand(ctx gocontext.Context, importPath string, args []string
 		return cmd, nil
 	}
 
-	if outputFile := cmd.Flags.Output; outputFile != "" {
-		filename := res.Files[nbt.LabelArchive]
+	for _, artifact := range []struct {
+		label      nbt.Label
+		outputFile string
+	}{
+		{label: nbt.LabelArchive, outputFile: cmd.Flags.Output},
+		{label: nbt.LabelLinkObj, outputFile: cmd.Flags.LinkObj},
+		{label: nbt.LabelAsmhdr, outputFile: cmd.Flags.Asmhdr},
+	} {
+		if artifact.outputFile == "" {
+			continue
+		}
+		filename := res.Files[artifact.label]
 		if filename == "" {
-			return nil, fmt.Errorf("missing %q object in re-usable artifacts", nbt.LabelArchive)
+			return nil, fmt.Errorf("missing %q object in re-usable artifacts", artifact.label)
 		}
-		if err := files.Copy(ctx, filename, outputFile); err != nil {
-			return nil, fmt.Errorf("re-using %q object: %w", nbt.LabelArchive, err)
+		if err := files.Copy(ctx, filename, artifact.outputFile); err != nil {
+			return nil, fmt.Errorf("re-using %q object: %w", artifact.label, err)
 		}
-		// We place a "reused" marker next to the output file to identify that it was re-used.
-		if err := os.WriteFile(filename+".reused", nil, 0o644); err != nil {
-			return nil, fmt.Errorf("creating re-used marker for %s: %w", filename, err)
-		}
-	}
-
-	if outputFile := cmd.Flags.LinkObj; outputFile != "" {
-		filename := res.Files[nbt.LabelLinkObj]
-		if filename == "" {
-			return nil, fmt.Errorf("missing %q object in re-usable artifacts", nbt.LabelLinkObj)
-		}
-		if err := files.Copy(ctx, filename, outputFile); err != nil {
-			return nil, fmt.Errorf("re-using %q object: %w", nbt.LabelLinkObj, err)
-		}
-		// We place a "reused" marker next to the output file to identify that it was re-used.
-		if err := os.WriteFile(filename+".reused", nil, 0o644); err != nil {
-			return nil, fmt.Errorf("creating re-used marker for %s: %w", filename, err)
-		}
-	}
-
-	if outputFile := cmd.Flags.Asmhdr; outputFile != "" {
-		filename := res.Files[nbt.LabelAsmhdr]
-		if filename == "" {
-			return nil, fmt.Errorf("missing %q object in re-usable artifacts", nbt.LabelAsmhdr)
-		}
-		if err := files.Copy(ctx, filename, outputFile); err != nil {
-			return nil, fmt.Errorf("re-using %q object: %w", nbt.LabelAsmhdr, err)
-		}
-		// We place a "reused" marker next to the output file to identify that it was re-used.
+		// Place a "reused" marker next to the cached artifact file to mark that it was re-used.
 		if err := os.WriteFile(filename+".reused", nil, 0o644); err != nil {
 			return nil, fmt.Errorf("creating re-used marker for %s: %w", filename, err)
 		}
