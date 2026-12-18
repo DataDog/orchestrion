@@ -115,10 +115,15 @@ func (w Weaver) OnCompile(ctx context.Context, cmd *proxy.CompileCommand) (resEr
 		return err
 	}
 
+	// Both signals are required: cmd.TestMain checks the generated source,
+	// while w.isTestMain checks a variant-free ".test" identity because
+	// package names can end in ".test".
+	isTestMain := cmd.TestMain() && w.isTestMain()
+
 	lookup := imports.Lookup
 	var resolvePackageName func(string) (string, error)
 	if usesGo128ExportFormat(toolchainVersion) {
-		exportLookup := newExportDataLookup(ctx, js, goModDir, w.Variant, imports)
+		exportLookup := newExportDataLookup(ctx, js, goModDir, w, isTestMain, imports)
 		lookup = exportLookup.Lookup
 		resolvePackageName = exportLookup.PackageName
 	}
@@ -128,10 +133,7 @@ func (w Weaver) OnCompile(ctx context.Context, cmd *proxy.CompileCommand) (resEr
 		Lookup:             lookup,
 		ResolvePackageName: resolvePackageName,
 		ImportPath:         w.ImportPath,
-		// Both signals are required: cmd.TestMain validates the generated source,
-		// while w.isTestMain validates a variant-free ".test" identity; package
-		// names may themselves end in ".test".
-		TestMain:         cmd.TestMain() && w.isTestMain(),
+		TestMain:           isTestMain,
 		ImportMap:        imports.PackageFile,
 		GoVersion:        cmd.Flags.Lang,
 		ToolchainVersion: toolchainVersion,

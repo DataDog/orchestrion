@@ -64,6 +64,9 @@ func (r ExportDataRequest) ForeachSpanTag(set func(key string, value any)) {
 }
 
 func canonicalizeExportEnv(env []string) []string {
+	if len(env) == 0 {
+		env = os.Environ()
+	}
 	named := make(map[string]string, len(env))
 	names := make([]string, 0, len(env))
 	for _, kv := range env {
@@ -103,20 +106,36 @@ func exportNamespaceKey(dir string, forTest string, canonicalEnv []string) (stri
 
 func (s *service) exportData(ctx context.Context, req ExportDataRequest) (ExportDataResponse, error) {
 	canonicalEnv := canonicalizeExportEnv(req.Env)
-	nsKey, err := exportNamespaceKey(req.Dir, req.ForTest, canonicalEnv)
+	ordinaryNSKey, err := exportNamespaceKey(req.Dir, "", canonicalEnv)
 	if err != nil {
 		return nil, err
 	}
 
 	resp := make(ExportDataResponse, len(req.Patterns))
-	var missing []string
+	if req.ForTest != "" {
+		testNSKey, err := exportNamespaceKey(req.Dir, req.ForTest, canonicalEnv)
+		if err != nil {
+			return nil, err
+		}
+		testLoaded, err := s.exportLoads.Load(testNSKey, func() (ExportDataResponse, error) {
+			return loadExportData(ctx, req.Dir, canonicalEnv, req.ForTest, []string{req.ForTest})
+		})
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(resp, testLoaded)
+	}
 
+	var missing []string
 	s.exportMu.RLock()
 	for _, p := range req.Patterns {
 		if p == "" || p == "unsafe" {
 			continue
 		}
-		if entry, ok := s.exportEntries[nsKey+"\x00"+p]; ok {
+		if _, ok := resp[p]; ok {
+			continue
+		}
+		if entry, ok := s.exportEntries[ordinaryNSKey+"\x00"+p]; ok {
 			resp[p] = entry
 		} else {
 			missing = append(missing, p)
@@ -131,9 +150,9 @@ func (s *service) exportData(ctx context.Context, req ExportDataRequest) (Export
 	slices.Sort(missing)
 	missing = slices.Compact(missing)
 
-	loadKey := nsKey + "\x00" + strings.Join(missing, "\x00")
+	loadKey := ordinaryNSKey + "\x00" + strings.Join(missing, "\x00")
 	loaded, err := s.exportLoads.Load(loadKey, func() (ExportDataResponse, error) {
-		return loadExportData(ctx, req.Dir, canonicalEnv, req.ForTest, missing)
+		return loadExportData(ctx, req.Dir, canonicalEnv, "", missing)
 	})
 	if err != nil {
 		return nil, err
@@ -141,11 +160,15 @@ func (s *service) exportData(ctx context.Context, req ExportDataRequest) (Export
 
 	s.exportMu.Lock()
 	for pkgPath, entry := range loaded {
-		s.exportEntries[nsKey+"\x00"+pkgPath] = entry
+		s.exportEntries[ordinaryNSKey+"\x00"+pkgPath] = entry
 	}
 	s.exportMu.Unlock()
 
-	maps.Copy(resp, loaded)
+	for pkgPath, entry := range loaded {
+		if _, exists := resp[pkgPath]; !exists {
+			resp[pkgPath] = entry
+		}
+	}
 	return resp, nil
 }
 
@@ -191,6 +214,9 @@ func loadExportData(
 	preferred := make(map[string]bool)
 	for _, pkg := range collectPackages(loaded) {
 		if pkg.PkgPath == "" || pkg.PkgPath == "unsafe" || pkg.ExportFile == "" {
+			continue
+		}
+		if pkg.ForTest != "" && pkg.ForTest != forTest {
 			continue
 		}
 		isForTest := forTest != "" && pkg.ForTest == forTest
