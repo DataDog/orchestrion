@@ -77,7 +77,7 @@ func TestExportDataLookupForTest(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			w := NewWeaver(tc.toolexecImportPath)
-			lookup := newExportDataLookup(t.Context(), nil, "", w, tc.isTestMain, importcfg.ImportConfig{})
+			lookup := w.newExportDataLookup(t.Context(), nil, "", tc.isTestMain, importcfg.ImportConfig{})
 			assert.Equal(t, tc.wantForTest, lookup.forTest)
 		})
 	}
@@ -106,7 +106,7 @@ func TestExportDataLookupImportMap(t *testing.T) {
 		},
 	}
 
-	lookup := newExportDataLookup(ctx, conn, dir, NewWeaver("example.com/pkg"), false, imports)
+	lookup := NewWeaver("example.com/pkg").newExportDataLookup(ctx, conn, dir, false, imports)
 
 	// ImportMap remaps the import path before lookup and uses the prefetched entry.
 	name, err := lookup.PackageName("vendored/fmt")

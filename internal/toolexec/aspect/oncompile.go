@@ -123,7 +123,7 @@ func (w Weaver) OnCompile(ctx context.Context, cmd *proxy.CompileCommand) (resEr
 	lookup := imports.Lookup
 	var resolvePackageName func(string) (string, error)
 	if usesGo128ExportFormat(toolchainVersion) {
-		exportLookup := newExportDataLookup(ctx, js, goModDir, w, isTestMain, imports)
+		exportLookup := w.newExportDataLookup(ctx, js, goModDir, isTestMain, imports)
 		lookup = exportLookup.Lookup
 		resolvePackageName = exportLookup.PackageName
 	}
@@ -134,9 +134,9 @@ func (w Weaver) OnCompile(ctx context.Context, cmd *proxy.CompileCommand) (resEr
 		ResolvePackageName: resolvePackageName,
 		ImportPath:         w.ImportPath,
 		TestMain:           isTestMain,
-		ImportMap:        imports.PackageFile,
-		GoVersion:        cmd.Flags.Lang,
-		ToolchainVersion: toolchainVersion,
+		ImportMap:          imports.PackageFile,
+		GoVersion:          cmd.Flags.Lang,
+		ToolchainVersion:   toolchainVersion,
 		ModifiedFile: func(file string) string {
 			return filepath.Join(cmd.ObjDir(), OrchestrionDirPathElement, cmd.Flags.Package, filepath.Base(file))
 		},

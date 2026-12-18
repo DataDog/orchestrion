@@ -43,7 +43,7 @@ type exportDataLookup struct {
 	entries    map[string]pkgs.PackageExportData
 }
 
-func exportDataForTest(w Weaver, isTestMain bool) string {
+func (w Weaver) exportDataForTest(isTestMain bool) string {
 	if isTestMain && w.isTestMain() {
 		return w.packageUnderTest()
 	}
@@ -53,11 +53,10 @@ func exportDataForTest(w Weaver, isTestMain bool) string {
 	return ""
 }
 
-func newExportDataLookup(
+func (w Weaver) newExportDataLookup(
 	ctx context.Context,
 	js *client.Client,
 	dir string,
-	w Weaver,
 	isTestMain bool,
 	imports importcfg.ImportConfig,
 ) *exportDataLookup {
@@ -65,7 +64,7 @@ func newExportDataLookup(
 		ctx:     ctx,
 		js:      js,
 		dir:     dir,
-		forTest: exportDataForTest(w, isTestMain),
+		forTest: w.exportDataForTest(isTestMain),
 		imports: imports,
 		entries: make(map[string]pkgs.PackageExportData),
 	}
