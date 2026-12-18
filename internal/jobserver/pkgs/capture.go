@@ -375,7 +375,7 @@ func buildAndCaptureLibraryArchives(
 	return captured, nil
 }
 
-func buildArchive(ctx context.Context, config packages.Config, flags []string, pkgPath, outArchive string) error {
+func buildArchive(ctx context.Context, config packages.Config, flags []string, pkgPath string, outArchive string) error {
 	args := make([]string, 0, len(flags)+5)
 	args = append(args, "build", "-buildvcs=false", "-o", outArchive)
 	args = append(args, flags...)

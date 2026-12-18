@@ -81,7 +81,7 @@ func directArchiveConfig(ctx context.Context, config packages.Config, rootPath s
 
 // gcArchiveCodegen mirrors cmd/go's code generation flags for modes that
 // cannot write library archives with go build -o.
-func gcArchiveCodegen(mode, goos, goarch string) string {
+func gcArchiveCodegen(mode string, goos string, goarch string) string {
 	switch mode {
 	case "shared", "plugin":
 		return "-dynlink"
@@ -107,7 +107,7 @@ func isCaptureCompilerFlag(name string) bool {
 	return name == "-gcflags" || name == "-asmflags" || name == "-gccgoflags"
 }
 
-func splitCaptureFlag(flag string) (name, value string, assigned bool) {
+func splitCaptureFlag(flag string) (name string, value string, assigned bool) {
 	name, value, assigned = strings.Cut(flag, "=")
 	if strings.HasPrefix(name, "--") {
 		name = name[1:]
@@ -134,7 +134,7 @@ func captureFlagValue(flags []string, flagName string) string {
 	return result
 }
 
-func scopeCaptureCompilerFlags(flags []string, rootPath, codegenFlag, codegen string) []string {
+func scopeCaptureCompilerFlags(flags []string, rootPath string, codegenFlag string, codegen string) []string {
 	out := make([]string, 0, len(flags)+1)
 	if codegen != "" {
 		out = append(out, codegenFlag+"=all="+codegen)
