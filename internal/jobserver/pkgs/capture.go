@@ -104,6 +104,12 @@ func buildAndCaptureOrdinaryArchives(
 		pkgPath = root.PkgPath
 	}
 
+	// Archive mode skips main packages. Build library archives directly so
+	// capture does not depend on a link step.
+	if captureBuildMode(config.BuildFlags) == "archive" {
+		return buildAndCaptureLibraryArchives(ctx, config, pkgPath, root, tempDir)
+	}
+
 	// Under -cover, cmd/go adds runtime/coverage and its stdlib closure to every
 	// main package. If the closure does not already depend on runtime/coverage,
 	// a synthetic main adds new stdlib dependencies and can deadlock nbt when
@@ -498,6 +504,23 @@ func runCaptureCommand(
 		return nil, fmt.Errorf("parsing captured archive map for %q: %w", opts.targetPattern, err)
 	}
 	return captured, nil
+}
+
+func captureBuildMode(buildFlags []string) string {
+	var mode string
+	for i := 0; i < len(buildFlags); i++ {
+		name, value, assigned := strings.Cut(buildFlags[i], "=")
+		if name != "-buildmode" && name != "--buildmode" {
+			continue
+		}
+		if assigned {
+			mode = value
+		} else if i+1 < len(buildFlags) {
+			i++
+			mode = buildFlags[i]
+		}
+	}
+	return mode
 }
 
 // stripCaptureConflictingFlags removes -o, -ldflags, and -buildvcs (including

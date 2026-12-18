@@ -227,7 +227,7 @@ func TestCaptureLinkImportCfgAndToolArgs(t *testing.T) {
 	})
 }
 
-func TestBuildAndCaptureLibraryArchivesRelativePattern(t *testing.T) {
+func TestBuildAndCaptureArchivesRelativePattern(t *testing.T) {
 	dir := t.TempDir()
 	writeFile := func(name, contents string) {
 		t.Helper()
@@ -250,12 +250,27 @@ func TestBuildAndCaptureLibraryArchivesRelativePattern(t *testing.T) {
 	require.Len(t, loaded, 1)
 	require.NoError(t, packageErrors(loaded))
 
-	captured, err := buildAndCaptureLibraryArchives(context.Background(), cfg, ".", loaded[0], t.TempDir())
-	require.NoError(t, err)
-	assert.NotEmpty(t, captured["example.com/relcapture"])
-	assert.NotEmpty(t, captured["example.com/relcapture/dep"])
+	check := func(t *testing.T, captured map[string]string) {
+		t.Helper()
+		assert.FileExists(t, captured["example.com/relcapture"])
+		assert.FileExists(t, captured["example.com/relcapture/dep"])
 
-	assignCapturedExportFiles(loaded, captured)
-	assert.Equal(t, captured["example.com/relcapture"], loaded[0].ExportFile)
-	assert.Equal(t, captured["example.com/relcapture/dep"], loaded[0].Imports["example.com/relcapture/dep"].ExportFile)
+		assignCapturedExportFiles(loaded, captured)
+		assert.Equal(t, captured["example.com/relcapture"], loaded[0].ExportFile)
+		assert.Equal(t, captured["example.com/relcapture/dep"], loaded[0].Imports["example.com/relcapture/dep"].ExportFile)
+	}
+
+	t.Run("library", func(t *testing.T) {
+		captured, err := buildAndCaptureLibraryArchives(t.Context(), cfg, ".", loaded[0], t.TempDir())
+		require.NoError(t, err)
+		check(t, captured)
+	})
+
+	t.Run("archive-mode", func(t *testing.T) {
+		archiveCfg := cfg
+		archiveCfg.BuildFlags = []string{"-buildmode=archive"}
+		captured, err := buildAndCaptureOrdinaryArchives(t.Context(), archiveCfg, ".", loaded[0], t.TempDir())
+		require.NoError(t, err)
+		check(t, captured)
+	})
 }
