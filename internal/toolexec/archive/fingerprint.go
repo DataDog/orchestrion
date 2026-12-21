@@ -21,14 +21,21 @@ import (
 // ErrNoFingerprint reports an archive without compiler export-data identity.
 var ErrNoFingerprint = errors.New("Go archive has no object fingerprint")
 
-var errMalformedGoObject = errors.New("malformed Go object header")
+var (
+	errMalformedGoObject   = errors.New("malformed Go object header")
+	errMalformedExportData = errors.New("malformed Go export data")
+)
 
 const (
 	goObjectHeaderEnd = "\n!\n"
 	goObjectMagic     = "\x00go120ld"
 	exportDataStart   = "\n$$B\n"
 	exportDataEnd     = "\n$$\n"
-	fingerprintSize   = 8
+	// Binary export format version prefixes right after exportDataStart:
+	// 'u' for unified IR and 'p' for Go 1.28 export-only archives.
+	exportFormatUnified    = 'u'
+	exportFormatExportOnly = 'p'
+	fingerprintSize        = 8
 )
 
 // CompatibilityFingerprint returns Fingerprint, or "none" for an archive
@@ -56,12 +63,16 @@ func Fingerprint(filename string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("reading Go archive %q: %w", filename, err)
 	}
-	var exportFingerprint string
+	var exportData *io.SectionReader
 	for {
 		hdr, err := rd.Next()
 		if errors.Is(err, io.EOF) {
-			if exportFingerprint != "" {
-				return exportFingerprint, nil
+			if exportData != nil {
+				fingerprint, err := readExportDataFingerprint(exportData)
+				if err != nil {
+					return "", fmt.Errorf("reading Go export data in %q: %w", filename, err)
+				}
+				return fingerprint, nil
 			}
 			return "", fmt.Errorf("%w: %q", ErrNoFingerprint, filename)
 		}
@@ -76,9 +87,11 @@ func Fingerprint(filename string) (string, error) {
 			}
 			return fingerprint, nil
 		case "__.PKGDEF":
-			if fp, ok := readExportDataFingerprint(io.LimitReader(rd, hdr.Size)); ok {
-				exportFingerprint = fp
+			offset, err := file.Seek(0, io.SeekCurrent)
+			if err != nil {
+				return "", fmt.Errorf("locating Go export data in %q: %w", filename, err)
 			}
+			exportData = io.NewSectionReader(file, offset, hdr.Size)
 		}
 	}
 }
@@ -87,26 +100,28 @@ func Fingerprint(filename string) (string, error) {
 // end of a unified binary export section in __.PKGDEF. On Go 1.28 and newer,
 // compile's -importcfg points to export-only archives that contain __.PKGDEF
 // without _go_.o.
-func readExportDataFingerprint(r io.Reader) (string, bool) {
+func readExportDataFingerprint(r io.Reader) (string, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
-		return "", false
-	}
-	if !bytes.HasSuffix(data, []byte(exportDataEnd)) {
-		return "", false
+		return "", err
 	}
 	start := bytes.Index(data, []byte(exportDataStart))
 	if start < 0 {
-		return "", false
+		return "", ErrNoFingerprint
 	}
-	payload := data[start+len(exportDataStart) : len(data)-len(exportDataEnd)]
-	if len(payload) < 1+fingerprintSize {
-		return "", false
+	if !bytes.HasSuffix(data, []byte(exportDataEnd)) {
+		return "", fmt.Errorf("%w: missing export data terminator", errMalformedExportData)
 	}
-	if payload[0] != 'u' && payload[0] != 'p' {
-		return "", false
+	payloadStart := start + len(exportDataStart)
+	payloadEnd := len(data) - len(exportDataEnd)
+	if payloadEnd-payloadStart < 1+fingerprintSize {
+		return "", fmt.Errorf("%w: truncated export data payload", errMalformedExportData)
 	}
-	return hex.EncodeToString(payload[len(payload)-fingerprintSize:]), true
+	payload := data[payloadStart:payloadEnd]
+	if payload[0] != exportFormatUnified && payload[0] != exportFormatExportOnly {
+		return "", fmt.Errorf("%w: unexpected export format %q", errMalformedExportData, payload[0])
+	}
+	return hex.EncodeToString(payload[len(payload)-fingerprintSize:]), nil
 }
 
 // readObjectFingerprint scans the variable-length textual header of a _go_.o

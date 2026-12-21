@@ -233,7 +233,7 @@ func (w Weaver) OnCompileMain(ctx context.Context, cmd *proxy.CompileCommand) (e
 		fileAST.Imports[idx] = spec
 	}
 
-	genDir := filepath.Join(cmd.ObjDir(), "orchestrion", "src", SyntheticPackageName)
+	genDir := filepath.Join(cmd.ObjDir(), OrchestrionDirPathElement, SyntheticPackageName)
 	genFile := filepath.Join(genDir, "link_deps_imports.go")
 	log.Trace().Str("path", genFile).Msg("Writing new blank imports source file")
 	if err := os.MkdirAll(genDir, 0o755); err != nil {
