@@ -736,37 +736,3 @@ func CaptureLinkImportCfg(ctx context.Context, importCfgPath string, workDir str
 	}
 	return nil
 }
-
-// CaptureLinkFromToolArgs inspects a toolexec tool invocation (tool path + args).
-// When the tool is `link`, `-importcfg` is present, and ORCHESTRION_CAPTURE_LINKCFG
-// is set, it writes the packagefile map to the capture file and returns (true, nil).
-func CaptureLinkFromToolArgs(ctx context.Context, args []string) (bool, error) {
-	capturePath := CaptureLinkCfgPath()
-	if capturePath == "" || len(args) < 2 {
-		return false, nil
-	}
-	base := strings.TrimSuffix(filepath.Base(args[0]), ".exe")
-	if base != "link" {
-		return false, nil
-	}
-	var importCfgPath string
-	for i := 1; i < len(args); i++ {
-		if args[i] == "-importcfg" && i+1 < len(args) {
-			importCfgPath = args[i+1]
-			break
-		}
-		if v, ok := strings.CutPrefix(args[i], "-importcfg="); ok {
-			importCfgPath = v
-			break
-		}
-	}
-	if importCfgPath == "" {
-		return false, nil
-	}
-
-	workDir := filepath.Clean(filepath.Dir(filepath.Dir(importCfgPath)))
-	if err := CaptureLinkImportCfg(ctx, importCfgPath, workDir, capturePath); err != nil {
-		return true, err
-	}
-	return true, nil
-}

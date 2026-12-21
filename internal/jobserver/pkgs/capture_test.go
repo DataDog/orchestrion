@@ -251,25 +251,8 @@ func TestCaptureLinkImportCfgAndToolArgs(t *testing.T) {
 	require.NoError(t, os.MkdirAll(captureDir, 0o755))
 	capturePath := filepath.Join(captureDir, "importcfg.json")
 
-	t.Run("unset-env", func(t *testing.T) {
-		t.Setenv(envVarCaptureLinkCfg, "")
-		handled, err := CaptureLinkFromToolArgs(context.Background(), []string{"/go/pkg/tool/link", "-importcfg", importCfgPath})
-		require.NoError(t, err)
-		assert.False(t, handled)
-	})
-
-	t.Run("non-link-tool", func(t *testing.T) {
-		t.Setenv(envVarCaptureLinkCfg, capturePath)
-		handled, err := CaptureLinkFromToolArgs(context.Background(), []string{"/go/pkg/tool/compile", "-importcfg", importCfgPath})
-		require.NoError(t, err)
-		assert.False(t, handled)
-	})
-
 	t.Run("captures-and-persists-work-archives", func(t *testing.T) {
-		t.Setenv(envVarCaptureLinkCfg, capturePath)
-		handled, err := CaptureLinkFromToolArgs(context.Background(), []string{"/go/pkg/tool/link", "-importcfg=" + importCfgPath})
-		require.NoError(t, err)
-		assert.True(t, handled)
+		require.NoError(t, CaptureLinkImportCfg(context.Background(), importCfgPath, workDir, capturePath))
 
 		raw, err := os.ReadFile(capturePath)
 		require.NoError(t, err)
