@@ -402,26 +402,12 @@ func patternMatchesClosure(dir string, pattern string, closure []*packages.Packa
 }
 
 func resolveComparableDir(dir string) string {
-	if abs, err := filepath.Abs(dir); err == nil {
-		dir = abs
-	}
-	dir = filepath.Clean(dir)
-	var tail []string
-	cur := dir
-	for {
-		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
-			for i := len(tail) - 1; i >= 0; i-- {
-				resolved = filepath.Join(resolved, tail[i])
-			}
-			dir = filepath.Clean(resolved)
-			break
-		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
-			break
-		}
-		tail = append(tail, filepath.Base(cur))
-		cur = parent
+	if resolved, err := canonicalPath(dir); err == nil {
+		dir = resolved
+	} else if abs, err := filepath.Abs(dir); err == nil {
+		dir = filepath.Clean(abs)
+	} else {
+		dir = filepath.Clean(dir)
 	}
 	if runtime.GOOS == "windows" {
 		dir = strings.ToLower(dir)
