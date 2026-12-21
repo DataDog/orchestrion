@@ -175,11 +175,33 @@ func resolveTestTargetProvenance(ctx context.Context, req *ResolveRequest, resp 
 		if variant == nil {
 			return nil, fmt.Errorf("Go did not produce a package for covered test target %q", req.TestVariantFor)
 		}
-		captured, err := buildAndCaptureOrdinaryArchives(ctx, config, req.TestVariantFor, variant, req.TempDir)
-		if err != nil {
-			return nil, fmt.Errorf("building covered test target %q: %w", req.TestVariantFor, err)
+		var coveredArchive string
+		if variant.Name == "main" {
+			captured, err := buildAndCaptureOrdinaryArchives(ctx, config, req.TestVariantFor, variant, req.TempDir)
+			if err != nil {
+				return nil, fmt.Errorf("building covered test target %q: %w", req.TestVariantFor, err)
+			}
+			coveredArchive = captured[req.TestVariantFor]
+		} else {
+			scopedCfg, archiveFlags, err := directArchiveConfig(ctx, config, req.TestVariantFor)
+			if err != nil {
+				return nil, fmt.Errorf("configuring covered test target %q: %w", req.TestVariantFor, err)
+			}
+			if req.TempDir != "" {
+				if err := os.MkdirAll(req.TempDir, 0o755); err != nil {
+					return nil, fmt.Errorf("creating provenance archive directory %q: %w", req.TempDir, err)
+				}
+			}
+			archiveDir, err := os.MkdirTemp(req.TempDir, "orchestrion-provenance-")
+			if err != nil {
+				return nil, fmt.Errorf("creating provenance archive directory: %w", err)
+			}
+			defer func() { _ = os.RemoveAll(archiveDir) }()
+			coveredArchive = filepath.Join(archiveDir, "target.a")
+			if err := buildArchive(ctx, scopedCfg, archiveFlags, req.TestVariantFor, coveredArchive); err != nil {
+				return nil, fmt.Errorf("building covered test target %q: %w", req.TestVariantFor, err)
+			}
 		}
-		coveredArchive := captured[req.TestVariantFor]
 		if coveredArchive == "" {
 			return nil, fmt.Errorf("Go did not produce an export archive for covered test target %q", req.TestVariantFor)
 		}
