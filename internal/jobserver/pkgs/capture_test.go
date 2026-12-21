@@ -265,7 +265,7 @@ func TestCaptureLinkImportCfgAndToolArgs(t *testing.T) {
 		// $WORK-local archive is copied under captureDir/archives.
 		persisted := captured["example.com/work"]
 		assert.NotEqual(t, workArchive, persisted)
-		assert.Equal(t, filepath.Join(captureDir, "archives"), filepath.Dir(persisted))
+		assert.Equal(t, filepath.Join(captureDir, captureArchivesSubdir), filepath.Dir(persisted))
 		data, err := os.ReadFile(persisted)
 		require.NoError(t, err)
 		assert.Equal(t, "work-archive-bytes", string(data))

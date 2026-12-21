@@ -32,6 +32,10 @@ const (
 	envVarCaptureLinkCfg  = "ORCHESTRION_CAPTURE_LINKCFG"
 	envVarCaptureMainPkg  = "ORCHESTRION_CAPTURE_MAIN_PKG"
 	envVarCaptureMainFile = "ORCHESTRION_CAPTURE_MAIN_FILE"
+
+	captureMainFileName   = "main.go"
+	captureArchivesSubdir = "archives"
+	capturePkgPrefix      = "zz_orchestrion_resolve_"
 )
 
 // CaptureLinkCfgPath returns the file path where toolexec's link hook must
@@ -63,7 +67,7 @@ func RewriteCaptureCoverArgs(importPath string, args []string) []string {
 	if actual == "" || mainPkg == "" {
 		return args
 	}
-	relPath := mainPkg + string(os.PathSeparator) + "main.go"
+	relPath := mainPkg + string(os.PathSeparator) + captureMainFileName
 	suffix := string(os.PathSeparator) + relPath
 	var rewritten []string
 	for i, arg := range args {
@@ -130,7 +134,7 @@ func buildAndCaptureOrdinaryArchives(
 	}
 
 	key := sha256.Sum256([]byte(pkgPath))
-	dirName := "zz_orchestrion_resolve_" + hex.EncodeToString(key[:8])
+	dirName := capturePkgPrefix + hex.EncodeToString(key[:8])
 
 	virtualDir := config.Dir
 	buildPattern := "./" + dirName
@@ -143,7 +147,7 @@ func buildAndCaptureOrdinaryArchives(
 		if rootErr != nil {
 			return nil, rootErr
 		}
-		candidateFile := filepath.Join(restrictedPrefix.dir, dirName, "main.go")
+		candidateFile := filepath.Join(restrictedPrefix.dir, dirName, captureMainFileName)
 		if err := rejectUnsupportedOverlayPath(roots, candidateFile, true); err != nil {
 			return buildAndCaptureInternalModuleCacheArchives(ctx, config, pkgPath, root, tempDir)
 		}
@@ -151,7 +155,7 @@ func buildAndCaptureOrdinaryArchives(
 		buildPattern = restrictedPrefix.importPath + "/" + dirName
 	}
 
-	virtualFile := filepath.Join(virtualDir, dirName, "main.go")
+	virtualFile := filepath.Join(virtualDir, dirName, captureMainFileName)
 	source := fmt.Sprintf("package main\n\nimport _ %s\n\nfunc main() {}\n", strconv.Quote(pkgPath))
 
 	buildConfig, _, err := scopeCaptureConfig(ctx, config, pkgPath)
@@ -223,8 +227,8 @@ func buildAndCaptureInternalModuleCacheArchives(
 		publicImports = slices.Compact(publicImports)
 
 		key := sha256.Sum256([]byte(pattern + "\x00public"))
-		dirName := "zz_orchestrion_resolve_" + hex.EncodeToString(key[:8])
-		virtualFile := filepath.Join(config.Dir, dirName, "main.go")
+		dirName := capturePkgPrefix + hex.EncodeToString(key[:8])
+		virtualFile := filepath.Join(config.Dir, dirName, captureMainFileName)
 		var src strings.Builder
 		src.WriteString("package main\n\nimport (\n")
 		for _, imp := range publicImports {
@@ -560,7 +564,7 @@ func runCaptureCommand(
 	outPath := filepath.Join(captureDir, "out.bin")
 	var mainBackingPath string
 	if opts.captureMainPkg != "" && opts.captureMainSource != "" {
-		mainBackingPath = filepath.Join(captureDir, "main.go")
+		mainBackingPath = filepath.Join(captureDir, captureMainFileName)
 		if err := os.WriteFile(mainBackingPath, []byte(opts.captureMainSource), 0o644); err != nil {
 			_ = os.RemoveAll(captureDir)
 			return nil, fmt.Errorf("writing capture main backing file: %w", err)
@@ -573,7 +577,7 @@ func runCaptureCommand(
 			_ = os.Remove(mainBackingPath)
 		}
 		// Only remove captureDir when no $WORK-local archives were persisted inside it.
-		if _, err := os.Stat(filepath.Join(captureDir, "archives")); errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(filepath.Join(captureDir, captureArchivesSubdir)); errors.Is(err, os.ErrNotExist) {
 			_ = os.RemoveAll(captureDir)
 		}
 	}()
@@ -702,7 +706,7 @@ func CaptureLinkImportCfg(ctx context.Context, importCfgPath string, workDir str
 	if workDir != "" {
 		workDir = filepath.Clean(workDir)
 	}
-	archiveDir := filepath.Join(filepath.Dir(capturePath), "archives")
+	archiveDir := filepath.Join(filepath.Dir(capturePath), captureArchivesSubdir)
 	captured := make(map[string]string, len(reg.PackageFile))
 	for importPath, archivePath := range reg.PackageFile {
 		if archivePath == "" {
