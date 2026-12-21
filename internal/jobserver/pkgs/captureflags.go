@@ -8,9 +8,11 @@ package pkgs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -25,41 +27,57 @@ type captureGoSettings struct {
 	envFlags []string
 }
 
-// scopeCaptureConfig keeps command-line compiler flags on the original root
-// when capture changes the build target.
-func scopeCaptureConfig(ctx context.Context, config packages.Config, rootPath string) (packages.Config, captureGoSettings, error) {
+func formatCaptureExecError(msg string, err error) error {
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
+		return fmt.Errorf("%s: %w\n%s", msg, err, strings.TrimSpace(string(exitErr.Stderr)))
+	}
+	return fmt.Errorf("%s: %w", msg, err)
+}
+
+func loadCaptureGoSettings(ctx context.Context, config packages.Config) (captureGoSettings, error) {
 	cmd := exec.CommandContext(ctx, "go", "env", "-json", "GOFLAGS", "GOOS", "GOARCH")
 	cmd.Dir = config.Dir
 	cmd.Env = captureCommandEnv(config)
 	output, err := cmd.Output()
 	if err != nil {
-		return config, captureGoSettings{}, fmt.Errorf("reading Go settings for archive capture: %w", err)
+		return captureGoSettings{}, formatCaptureExecError("reading Go settings for archive capture", err)
 	}
 	var settings captureGoSettings
 	if err := json.Unmarshal(output, &settings); err != nil {
-		return config, captureGoSettings{}, fmt.Errorf("parsing Go settings for archive capture: %w", err)
+		return captureGoSettings{}, fmt.Errorf("parsing Go settings for archive capture: %w", err)
 	}
-	goFlags, err := quoted.Split(settings.GOFLAGS)
-	if err != nil {
-		return config, captureGoSettings{}, fmt.Errorf("parsing GOFLAGS for archive capture: %w", err)
+	if settings.GOFLAGS != "" {
+		goFlags, err := quoted.Split(settings.GOFLAGS)
+		if err != nil {
+			return captureGoSettings{}, fmt.Errorf("parsing GOFLAGS for archive capture: %w", err)
+		}
+		settings.envFlags = goFlags
 	}
+	return settings, nil
+}
 
+// scopeCaptureConfigWithSettings keeps command-line compiler flags on the
+// original root when capture changes the build target.
+func scopeCaptureConfigWithSettings(config packages.Config, settings captureGoSettings, rootPath string) (packages.Config, captureGoSettings, error) {
 	// Move compiler flags from GOFLAGS to the command line. Otherwise an
 	// unscoped GOFLAGS value would still apply to each new command-line target.
 	var buildFlags []string
-	for _, flag := range goFlags {
+	var keptEnvFlags []string
+	for _, flag := range settings.envFlags {
 		name, _, _ := splitCaptureFlag(flag)
 		if isCaptureCompilerFlag(name) {
 			buildFlags = append(buildFlags, flag)
 		} else {
-			settings.envFlags = append(settings.envFlags, flag)
+			keptEnvFlags = append(keptEnvFlags, flag)
 		}
 	}
-	filtered, err := quoted.Join(settings.envFlags)
+	filtered, err := quoted.Join(keptEnvFlags)
 	if err != nil {
 		return config, captureGoSettings{}, fmt.Errorf("writing GOFLAGS for archive capture: %w", err)
 	}
-	config.Env = append(cmd.Env, "GOFLAGS="+filtered)
+	settings.envFlags = keptEnvFlags
+	config.Env = append(slices.Clone(captureCommandEnv(config)), "GOFLAGS="+filtered)
 	config.BuildFlags = scopeCaptureCompilerFlags(append(buildFlags, config.BuildFlags...), rootPath, "", "")
 	return config, settings, nil
 }
@@ -67,11 +85,15 @@ func scopeCaptureConfig(ctx context.Context, config packages.Config, rootPath st
 // directArchiveConfig returns scoped settings and flags for building each
 // archive without a main package.
 func directArchiveConfig(ctx context.Context, config packages.Config, rootPath string) (packages.Config, []string, error) {
-	config, settings, err := scopeCaptureConfig(ctx, config, rootPath)
+	settings, err := loadCaptureGoSettings(ctx, config)
 	if err != nil {
 		return config, nil, err
 	}
-	allFlags := append(settings.envFlags, config.BuildFlags...)
+	config, settings, err = scopeCaptureConfigWithSettings(config, settings, rootPath)
+	if err != nil {
+		return config, nil, err
+	}
+	allFlags := slices.Concat(settings.envFlags, config.BuildFlags)
 	mode := captureBuildMode(allFlags)
 	compiler := captureFlagValue(allFlags, "-compiler")
 	flags := stripCaptureConflictingFlags(config.BuildFlags)
@@ -95,8 +117,8 @@ func directArchiveConfig(ctx context.Context, config packages.Config, rootPath s
 	return config, flags, nil
 }
 
-// gcArchiveCodegen mirrors cmd/go's code generation flags for modes that
-// cannot write library archives with go build -o.
+// gcArchiveCodegen mirrors cmd/go/internal/work/init.go buildModeInit code
+// generation flags for modes that cannot write library archives with go build -o.
 func gcArchiveCodegen(mode string, goos string, goarch string) string {
 	switch mode {
 	case "shared", "plugin":
@@ -141,40 +163,21 @@ func stripCaptureCoverageFlags(flags []string) []string {
 	return out
 }
 
-// stripCaptureCoverageConfig removes coverage flags from both BuildFlags and
-// GOFLAGS when no package in the resolved closure is covered.
-func stripCaptureCoverageConfig(ctx context.Context, config packages.Config) (packages.Config, error) {
+// stripCaptureCoverageConfigWithSettings removes coverage flags from both
+// BuildFlags and GOFLAGS when no package in the resolved closure is covered.
+func stripCaptureCoverageConfigWithSettings(config packages.Config, settings captureGoSettings) (packages.Config, captureGoSettings, error) {
 	config.BuildFlags = stripCaptureCoverageFlags(config.BuildFlags)
-	cmd := exec.CommandContext(ctx, "go", "env", "-json", "GOFLAGS")
-	cmd.Dir = config.Dir
-	cmd.Env = captureCommandEnv(config)
-	output, err := cmd.Output()
-	if err != nil {
-		return config, fmt.Errorf("reading GOFLAGS for archive capture: %w", err)
-	}
-	var settings struct {
-		GOFLAGS string
-	}
-	if err := json.Unmarshal(output, &settings); err != nil {
-		return config, fmt.Errorf("parsing GOFLAGS for archive capture: %w", err)
-	}
-	if settings.GOFLAGS == "" {
-		return config, nil
-	}
-	goFlags, err := quoted.Split(settings.GOFLAGS)
-	if err != nil {
-		return config, fmt.Errorf("splitting GOFLAGS for archive capture: %w", err)
-	}
-	filtered := stripCaptureCoverageFlags(goFlags)
-	if len(filtered) == len(goFlags) {
-		return config, nil
+	filtered := stripCaptureCoverageFlags(settings.envFlags)
+	if len(filtered) == len(settings.envFlags) {
+		return config, settings, nil
 	}
 	joined, err := quoted.Join(filtered)
 	if err != nil {
-		return config, fmt.Errorf("writing GOFLAGS for archive capture: %w", err)
+		return config, settings, fmt.Errorf("writing GOFLAGS for archive capture: %w", err)
 	}
-	config.Env = append(cmd.Env, "GOFLAGS="+joined)
-	return config, nil
+	settings.envFlags = filtered
+	config.Env = append(slices.Clone(captureCommandEnv(config)), "GOFLAGS="+joined)
+	return config, settings, nil
 }
 
 func splitCaptureFlag(flag string) (name string, value string, assigned bool) {

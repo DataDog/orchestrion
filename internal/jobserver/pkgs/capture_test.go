@@ -281,6 +281,27 @@ func TestCaptureLinkImportCfgAndToolArgs(t *testing.T) {
 	})
 }
 
+func TestGCArchiveCodegen(t *testing.T) {
+	cases := []struct {
+		mode   string
+		goos   string
+		goarch string
+		want   string
+	}{
+		{mode: "shared", goos: "linux", goarch: "amd64", want: "-dynlink"},
+		{mode: "plugin", goos: "darwin", goarch: "arm64", want: "-dynlink"},
+		{mode: "c-shared", goos: "linux", goarch: "amd64", want: "-shared"},
+		{mode: "c-shared", goos: "darwin", goarch: "arm64", want: ""},
+		{mode: "c-archive", goos: "darwin", goarch: "arm64", want: "-shared"},
+		{mode: "c-archive", goos: "darwin", goarch: "amd64", want: ""},
+		{mode: "c-archive", goos: "linux", goarch: "amd64", want: "-shared"},
+		{mode: "exe", goos: "linux", goarch: "amd64", want: ""},
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.want, gcArchiveCodegen(tc.mode, tc.goos, tc.goarch), "%s/%s/%s", tc.mode, tc.goos, tc.goarch)
+	}
+}
+
 func TestBuildAndCaptureArchivesRelativePattern(t *testing.T) {
 	dir := t.TempDir()
 	writeFile := func(name, contents string) {
@@ -421,4 +442,50 @@ func TestBuildAndCaptureArchivesRelativePattern(t *testing.T) {
 			assert.Equal(t, want, got, path)
 		}
 	})
+
+	t.Run("uncovered-coverpkg-strips-coverage", func(t *testing.T) {
+		tool, err := os.Executable()
+		require.NoError(t, err)
+		linkCfg := cfg
+		linkCfg.BuildFlags = []string{"-toolexec=" + strconv.Quote(tool) + " toolexec"}
+		plain, err := buildAndCaptureOrdinaryArchives(t.Context(), linkCfg, ".", loaded[0], t.TempDir())
+		require.NoError(t, err)
+
+		for _, tc := range []struct {
+			name string
+			cfg  packages.Config
+		}{
+			{
+				name: "command-line",
+				cfg: packages.Config{
+					Context:    t.Context(),
+					Dir:        dir,
+					Env:        os.Environ(),
+					BuildFlags: []string{"-cover", "-coverpkg=example.com/other", "-toolexec=" + strconv.Quote(tool) + " toolexec"},
+				},
+			},
+			{
+				name: "GOFLAGS",
+				cfg: packages.Config{
+					Context:    t.Context(),
+					Dir:        dir,
+					Env:        append(slices.Clone(os.Environ()), "GOFLAGS=-cover -coverpkg=example.com/other"),
+					BuildFlags: []string{"-toolexec=" + strconv.Quote(tool) + " toolexec"},
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				captured, err := buildAndCaptureOrdinaryArchives(t.Context(), tc.cfg, ".", loaded[0], t.TempDir())
+				require.NoError(t, err)
+				for _, path := range []string{"example.com/relcapture", "example.com/relcapture/dep"} {
+					want, err := archive.Fingerprint(plain[path])
+					require.NoError(t, err)
+					got, err := archive.Fingerprint(captured[path])
+					require.NoError(t, err)
+					assert.Equal(t, want, got, path)
+				}
+			})
+		}
+	})
+
 }

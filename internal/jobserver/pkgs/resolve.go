@@ -205,7 +205,7 @@ func loadResolvedPackages(ctx context.Context, req *ResolveRequest, log zerolog.
 }
 
 func scopeInferredTestCoverage(buildFlags []string, mode string, pkgs []string) []string {
-	result := withoutCoverageBuildFlags(buildFlags)
+	result := stripCaptureCoverageFlags(buildFlags)
 	if len(pkgs) == 0 {
 		return result
 	}
@@ -218,11 +218,14 @@ func scopeInferredTestCoverage(buildFlags []string, mode string, pkgs []string) 
 
 func buildFlagsHaveCoverage(buildFlags []string) bool {
 	enabled := false
-	for _, flag := range buildFlags {
-		name, value, assigned := strings.Cut(flag, "=")
+	for i := 0; i < len(buildFlags); i++ {
+		name, value, assigned := splitCaptureFlag(buildFlags[i])
 		switch name {
 		case "-covermode", "-coverpkg":
 			enabled = true
+			if !assigned && i+1 < len(buildFlags) {
+				i++
+			}
 		case "-cover":
 			if !assigned {
 				enabled = true
@@ -232,18 +235,6 @@ func buildFlagsHaveCoverage(buildFlags []string) bool {
 		}
 	}
 	return enabled
-}
-
-func withoutCoverageBuildFlags(buildFlags []string) []string {
-	result := make([]string, 0, len(buildFlags)+3)
-	for _, flag := range buildFlags {
-		name, _, _ := strings.Cut(flag, "=")
-		if name == "-cover" || name == "-covermode" || name == "-coverpkg" {
-			continue
-		}
-		result = append(result, flag)
-	}
-	return result
 }
 
 func (r ResolveResponse) mergeFrom(pkg *packages.Package) error {

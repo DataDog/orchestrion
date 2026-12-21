@@ -98,9 +98,17 @@ func buildAndCaptureOrdinaryArchives(
 	root *packages.Package,
 	tempDir string,
 ) (map[string]string, error) {
+	settings, err := loadCaptureGoSettings(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+	effectiveFlags := slices.Concat(settings.envFlags, config.BuildFlags)
+	buildMode := captureBuildMode(effectiveFlags)
+
 	if root != nil && root.Name == "main" {
 		return runCaptureCommand(ctx, config, captureCommandOptions{
 			tempDir:       tempDir,
+			buildMode:     buildMode,
 			subcommand:    []string{"build", "-buildvcs=false"},
 			targetPattern: pattern,
 		})
@@ -112,7 +120,7 @@ func buildAndCaptureOrdinaryArchives(
 	}
 
 	// Archive and shared modes do not build main packages.
-	switch captureBuildMode(config.BuildFlags) {
+	switch buildMode {
 	case "archive", "shared":
 		return buildAndCaptureLibraryArchives(ctx, config, pkgPath, root, tempDir)
 	}
@@ -124,10 +132,9 @@ func buildAndCaptureOrdinaryArchives(
 	// runtime/coverage, a synthetic main adds new stdlib dependencies and can
 	// deadlock nbt when any of those packages are woven. Build library archives
 	// directly with `go build -o` instead.
-	if buildFlagsHaveCoverage(config.BuildFlags) {
-		if root != nil && !closureMatchesCoverage(config.Dir, config.BuildFlags, root) {
-			var err error
-			config, err = stripCaptureCoverageConfig(ctx, config)
+	if buildFlagsHaveCoverage(effectiveFlags) {
+		if root != nil && !closureMatchesCoverage(config.Dir, effectiveFlags, root) {
+			config, settings, err = stripCaptureCoverageConfigWithSettings(config, settings)
 			if err != nil {
 				return nil, err
 			}
@@ -161,7 +168,7 @@ func buildAndCaptureOrdinaryArchives(
 	virtualFile := filepath.Join(virtualDir, dirName, captureMainFileName)
 	source := fmt.Sprintf("package main\n\nimport _ %s\n\nfunc main() {}\n", strconv.Quote(pkgPath))
 
-	buildConfig, _, err := scopeCaptureConfig(ctx, config, pkgPath)
+	buildConfig, _, err := scopeCaptureConfigWithSettings(config, settings, pkgPath)
 	if err != nil {
 		return nil, err
 	}
@@ -175,6 +182,7 @@ func buildAndCaptureOrdinaryArchives(
 
 	return runCaptureCommand(ctx, buildConfig, captureCommandOptions{
 		tempDir:           tempDir,
+		buildMode:         buildMode,
 		captureMainPkg:    dirName,
 		captureMainSource: source,
 		subcommand:        []string{"build", "-buildvcs=false"},
@@ -549,6 +557,7 @@ func buildAndCaptureTestArchives(
 
 type captureCommandOptions struct {
 	tempDir           string
+	buildMode         string
 	captureMainPkg    string
 	captureMainSource string
 	subcommand        []string
@@ -560,6 +569,14 @@ func runCaptureCommand(
 	config packages.Config,
 	opts captureCommandOptions,
 ) (map[string]string, error) {
+	buildMode := opts.buildMode
+	if buildMode == "" {
+		if settings, err := loadCaptureGoSettings(ctx, config); err == nil {
+			buildMode = captureBuildMode(slices.Concat(settings.envFlags, config.BuildFlags))
+		} else {
+			buildMode = captureBuildMode(config.BuildFlags)
+		}
+	}
 	if opts.tempDir != "" {
 		if err := os.MkdirAll(opts.tempDir, 0o755); err != nil {
 			return nil, fmt.Errorf("creating capture temporary directory %q: %w", opts.tempDir, err)
@@ -600,7 +617,7 @@ func runCaptureCommand(
 	args = append(args, opts.subcommand...)
 	args = append(args, "-o", outPath)
 	args = append(args, stripCaptureConflictingFlags(config.BuildFlags)...)
-	if captureBuildMode(config.BuildFlags) == "archive" {
+	if buildMode == "archive" {
 		// Archive mode has no code generation flags. Use exe rather than default,
 		// which can add position-independent code generation on some targets.
 		args = append(args, "-buildmode=exe")
