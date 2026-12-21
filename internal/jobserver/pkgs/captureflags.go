@@ -123,6 +123,60 @@ func isCaptureCompilerFlag(name string) bool {
 	return name == "-gcflags" || name == "-asmflags" || name == "-gccgoflags"
 }
 
+func stripCaptureCoverageFlags(flags []string) []string {
+	out := make([]string, 0, len(flags))
+	for i := 0; i < len(flags); i++ {
+		name, _, assigned := splitCaptureFlag(flags[i])
+		switch name {
+		case "-cover":
+			continue
+		case "-covermode", "-coverpkg":
+			if !assigned && i+1 < len(flags) {
+				i++
+			}
+			continue
+		}
+		out = append(out, flags[i])
+	}
+	return out
+}
+
+// stripCaptureCoverageConfig removes coverage flags from both BuildFlags and
+// GOFLAGS when no package in the resolved closure is covered.
+func stripCaptureCoverageConfig(ctx context.Context, config packages.Config) (packages.Config, error) {
+	config.BuildFlags = stripCaptureCoverageFlags(config.BuildFlags)
+	cmd := exec.CommandContext(ctx, "go", "env", "-json", "GOFLAGS")
+	cmd.Dir = config.Dir
+	cmd.Env = captureCommandEnv(config)
+	output, err := cmd.Output()
+	if err != nil {
+		return config, fmt.Errorf("reading GOFLAGS for archive capture: %w", err)
+	}
+	var settings struct {
+		GOFLAGS string
+	}
+	if err := json.Unmarshal(output, &settings); err != nil {
+		return config, fmt.Errorf("parsing GOFLAGS for archive capture: %w", err)
+	}
+	if settings.GOFLAGS == "" {
+		return config, nil
+	}
+	goFlags, err := quoted.Split(settings.GOFLAGS)
+	if err != nil {
+		return config, fmt.Errorf("splitting GOFLAGS for archive capture: %w", err)
+	}
+	filtered := stripCaptureCoverageFlags(goFlags)
+	if len(filtered) == len(goFlags) {
+		return config, nil
+	}
+	joined, err := quoted.Join(filtered)
+	if err != nil {
+		return config, fmt.Errorf("writing GOFLAGS for archive capture: %w", err)
+	}
+	config.Env = append(cmd.Env, "GOFLAGS="+joined)
+	return config, nil
+}
+
 func splitCaptureFlag(flag string) (name string, value string, assigned bool) {
 	name, value, assigned = strings.Cut(flag, "=")
 	if strings.HasPrefix(name, "--") {

@@ -170,6 +170,63 @@ func TestClosureContainsAndRestrictedSegments(t *testing.T) {
 	assert.False(t, hasRestrictedSegment("example.com/myinternal/foo"))
 }
 
+func TestStripCaptureCoverageFlags(t *testing.T) {
+	in := []string{
+		"-race",
+		"-cover",
+		"--cover=true",
+		"-covermode=atomic",
+		"--covermode", "count",
+		"-coverpkg=./...",
+		"--coverpkg", "example.com/a,example.com/b",
+		"-tags=foo",
+	}
+	assert.Equal(t, []string{"-race", "-tags=foo"}, stripCaptureCoverageFlags(in))
+}
+
+func TestClosureMatchesCoverage(t *testing.T) {
+	repoDir := t.TempDir()
+	otherDir := t.TempDir()
+
+	modPkg := &packages.Package{
+		ID:      "example.com/mod/sub",
+		PkgPath: "example.com/mod/sub",
+		GoFiles: []string{filepath.Join(repoDir, "sub", "sub.go")},
+	}
+	extDep := &packages.Package{
+		ID:      "github.com/other/dep",
+		PkgPath: "github.com/other/dep",
+		GoFiles: []string{filepath.Join(otherDir, "dep", "dep.go")},
+	}
+	extRoot := &packages.Package{
+		ID:      "github.com/other/root",
+		PkgPath: "github.com/other/root",
+		GoFiles: []string{filepath.Join(otherDir, "root", "root.go")},
+		Imports: map[string]*packages.Package{"github.com/other/dep": extDep},
+	}
+
+	// No -coverpkg: conservatively covered.
+	assert.True(t, closureMatchesCoverage(repoDir, []string{"-cover"}, extRoot))
+	// Reserved patterns: conservatively covered.
+	assert.True(t, closureMatchesCoverage(repoDir, []string{"-cover", "-coverpkg=all"}, extRoot))
+	assert.True(t, closureMatchesCoverage(repoDir, []string{"-cover", "-coverpkg=std"}, extRoot))
+	// Exact import path.
+	assert.False(t, closureMatchesCoverage(repoDir, []string{"-cover", "-coverpkg=example.com/mod/sub"}, extRoot))
+	assert.True(t, closureMatchesCoverage(repoDir, []string{"-cover", "-coverpkg=github.com/other/dep"}, extRoot))
+	// Prefix wildcard.
+	assert.False(t, closureMatchesCoverage(repoDir, []string{"-cover", "-coverpkg=example.com/mod/..."}, extRoot))
+	assert.True(t, closureMatchesCoverage(repoDir, []string{"-cover", "-coverpkg=github.com/other/..."}, extRoot))
+	// Relative directory patterns.
+	assert.False(t, closureMatchesCoverage(repoDir, []string{"-cover", "-coverpkg=./..."}, extRoot))
+	assert.True(t, closureMatchesCoverage(repoDir, []string{"-cover", "-coverpkg=./..."}, modPkg))
+	assert.False(t, closureMatchesCoverage(repoDir, []string{"-cover", "-coverpkg=."}, modPkg))
+	assert.True(t, closureMatchesCoverage(repoDir, []string{"-cover", "-coverpkg=./sub"}, modPkg))
+	// Comma-separated list with one match.
+	assert.True(t, closureMatchesCoverage(repoDir, []string{"-cover", "-coverpkg=example.com/mod/...,github.com/other/dep"}, extRoot))
+	// Parent-relative pattern: conservatively covered.
+	assert.True(t, closureMatchesCoverage(repoDir, []string{"-cover", "-coverpkg=../..."}, extRoot))
+}
+
 func TestCaptureLinkImportCfgAndToolArgs(t *testing.T) {
 	tmp := t.TempDir()
 	workDir := filepath.Join(tmp, "work")

@@ -111,12 +111,22 @@ func buildAndCaptureOrdinaryArchives(
 	}
 
 	// Under -cover, cmd/go adds runtime/coverage and its stdlib closure to every
-	// main package. If the closure does not already depend on runtime/coverage,
-	// a synthetic main adds new stdlib dependencies and can deadlock nbt when
-	// any of those packages are woven. Build library archives directly with
-	// `go build -o` instead.
-	if buildFlagsHaveCoverage(config.BuildFlags) && (root == nil || !closureContains(root, "runtime/coverage")) {
-		return buildAndCaptureLibraryArchives(ctx, config, pkgPath, root, tempDir)
+	// main package. When no package in the closure is covered by -coverpkg,
+	// stripping coverage flags produces identical archives and avoids injecting
+	// runtime/coverage. Otherwise, if the closure does not already depend on
+	// runtime/coverage, a synthetic main adds new stdlib dependencies and can
+	// deadlock nbt when any of those packages are woven. Build library archives
+	// directly with `go build -o` instead.
+	if buildFlagsHaveCoverage(config.BuildFlags) {
+		if root != nil && !closureMatchesCoverage(config.Dir, config.BuildFlags, root) {
+			var err error
+			config, err = stripCaptureCoverageConfig(ctx, config)
+			if err != nil {
+				return nil, err
+			}
+		} else if root == nil || !closureContains(root, "runtime/coverage") {
+			return buildAndCaptureLibraryArchives(ctx, config, pkgPath, root, tempDir)
+		}
 	}
 
 	key := sha256.Sum256([]byte(pkgPath))
@@ -294,6 +304,122 @@ func closureContains(root *packages.Package, target string) bool {
 		}
 	}
 	return false
+}
+
+// closureMatchesCoverage reports whether any package in root's transitive
+// closure can be instrumented under buildFlags's -coverpkg setting. It returns
+// true conservatively when -coverpkg is omitted or uses a pattern it cannot
+// evaluate locally.
+func closureMatchesCoverage(dir string, buildFlags []string, root *packages.Package) bool {
+	coverPkg := captureFlagValue(buildFlags, "-coverpkg")
+	if coverPkg == "" {
+		return true
+	}
+	closure := collectPackages([]*packages.Package{root})
+	for _, raw := range strings.Split(coverPkg, ",") {
+		pat := strings.TrimSpace(raw)
+		if pat == "" {
+			continue
+		}
+		if patternMatchesClosure(dir, pat, closure) {
+			return true
+		}
+	}
+	return false
+}
+
+func patternMatchesClosure(dir string, pattern string, closure []*packages.Package) bool {
+	switch pattern {
+	case "all", "std", "cmd", "main":
+		return true
+	}
+
+	norm := filepath.ToSlash(pattern)
+	if norm == "." || norm == ".." || strings.HasPrefix(norm, "./") || strings.HasPrefix(norm, "../") {
+		if dir == "" || norm == ".." || strings.HasPrefix(norm, "../") || strings.Contains(norm, "/../") || strings.HasSuffix(norm, "/..") {
+			return true
+		}
+		recursive := false
+		rel := norm
+		if norm == "./..." {
+			recursive = true
+			rel = "."
+		} else if trimmed, ok := strings.CutSuffix(norm, "/..."); ok {
+			if strings.Contains(trimmed, "...") {
+				return true
+			}
+			recursive = true
+			rel = trimmed
+		} else if strings.Contains(norm, "...") {
+			return true
+		}
+		targetDir := resolveComparableDir(filepath.Join(dir, filepath.FromSlash(rel)))
+		targetPrefix := targetDir + string(os.PathSeparator)
+		for _, pkg := range closure {
+			if pkg.PkgPath == "" || pkg.PkgPath == "unsafe" || pkg.PkgPath == "C" {
+				continue
+			}
+			pkgDir := packageSourceDir(pkg)
+			if pkgDir == "" {
+				return true
+			}
+			pkgDir = resolveComparableDir(pkgDir)
+			if pkgDir == targetDir || (recursive && strings.HasPrefix(pkgDir, targetPrefix)) {
+				return true
+			}
+		}
+		return false
+	}
+
+	if prefix, ok := strings.CutSuffix(pattern, "/..."); ok {
+		if prefix == "" || strings.Contains(prefix, "...") {
+			return true
+		}
+		pkgPrefix := prefix + "/"
+		for _, pkg := range closure {
+			if pkg.PkgPath == prefix || strings.HasPrefix(pkg.PkgPath, pkgPrefix) {
+				return true
+			}
+		}
+		return false
+	}
+	if strings.Contains(pattern, "...") {
+		return true
+	}
+	for _, pkg := range closure {
+		if pkg.PkgPath == pattern {
+			return true
+		}
+	}
+	return false
+}
+
+func resolveComparableDir(dir string) string {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	dir = filepath.Clean(dir)
+	var tail []string
+	cur := dir
+	for {
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, tail[i])
+			}
+			dir = filepath.Clean(resolved)
+			break
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+	}
+	if runtime.GOOS == "windows" {
+		dir = strings.ToLower(dir)
+	}
+	return dir
 }
 
 // buildAndCaptureLibraryArchives builds pattern and each package in its
