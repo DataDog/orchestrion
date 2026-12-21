@@ -30,6 +30,9 @@ func TestIsCaptureMainPackage(t *testing.T) {
 	assert.False(t, IsCaptureMainPackage("example.com/mod/other"))
 	assert.False(t, IsCaptureMainPackage("example.com/mod/prefix_zz_orchestrion_resolve_12345678"))
 
+	t.Setenv(envVarCaptureMainPkg, "main")
+	assert.False(t, IsCaptureMainPackage("main"))
+
 	t.Setenv(envVarCaptureMainPkg, "")
 	assert.False(t, IsCaptureMainPackage("zz_orchestrion_resolve_12345678"))
 }
