@@ -114,6 +114,12 @@ func TestInternalParentDir(t *testing.T) {
 		assert.False(t, restricted)
 	})
 
+	t.Run("vendor-segment", func(t *testing.T) {
+		_, restricted, err := internalParentDir("vendor/golang.org/x/net/http/httpguts", nil)
+		require.Error(t, err)
+		assert.False(t, restricted)
+	})
+
 	t.Run("internal-package", func(t *testing.T) {
 		pkgDir := filepath.Join("/repo", "sub", "internal", "foo", "bar")
 		pkg := &packages.Package{

@@ -182,10 +182,10 @@ func buildAndCaptureOrdinaryArchives(
 	})
 }
 
-// buildAndCaptureInternalModuleCacheArchives builds an internal/ package located
-// beneath GOMODCACHE or GOROOT (where Go forbids -overlay files). It captures
-// all public transitive dependencies in one synthetic main build, then uses
-// `go build -o <file>.a <pkg>` for the remaining internal packages.
+// buildAndCaptureInternalModuleCacheArchives builds an internal/ or vendor/
+// package located beneath GOMODCACHE or GOROOT (where Go forbids -overlay
+// files). It captures all public transitive dependencies in one synthetic main
+// build, then uses `go build -o <file>.a <pkg>` for the remaining packages.
 func buildAndCaptureInternalModuleCacheArchives(
 	ctx context.Context,
 	config packages.Config,
@@ -662,6 +662,9 @@ func internalParentDir(pkgPath string, pkg *packages.Package) (internalParent, b
 	segments := strings.Split(pkgPath, "/")
 	lastInternal := -1
 	for i, seg := range segments {
+		if seg == "vendor" {
+			return internalParent{}, false, fmt.Errorf("cannot build synthetic main for vendor package %q", pkgPath)
+		}
 		if seg == "internal" {
 			lastInternal = i
 		}
