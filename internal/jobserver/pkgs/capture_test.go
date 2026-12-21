@@ -488,4 +488,41 @@ func TestBuildAndCaptureArchivesRelativePattern(t *testing.T) {
 		}
 	})
 
+	t.Run("stdlib-internal-fallback", func(t *testing.T) {
+		tool, err := os.Executable()
+		require.NoError(t, err)
+		intCfg := cfg
+		intCfg.BuildFlags = []string{"-toolexec=" + strconv.Quote(tool) + " toolexec"}
+		intLoaded, err := packages.Load(&intCfg, "internal/bytealg")
+		require.NoError(t, err)
+		require.Len(t, intLoaded, 1)
+		require.NoError(t, packageErrors(intLoaded))
+
+		captured, err := buildAndCaptureOrdinaryArchives(t.Context(), intCfg, "internal/bytealg", intLoaded[0], t.TempDir())
+		require.NoError(t, err)
+		require.NotEmpty(t, captured["internal/bytealg"])
+		_, err = os.Stat(captured["internal/bytealg"])
+		require.NoError(t, err)
+	})
+
+	t.Run("main-package-root", func(t *testing.T) {
+		writeFile("cmd/app/main.go", "package main\n\nimport _ \"example.com/relcapture/dep\"\n\nfunc main() {}\n")
+		tool, err := os.Executable()
+		require.NoError(t, err)
+		mainCfg := cfg
+		mainCfg.BuildFlags = []string{"-toolexec=" + strconv.Quote(tool) + " toolexec"}
+		mainLoaded, err := packages.Load(&mainCfg, "./cmd/app")
+		require.NoError(t, err)
+		require.Len(t, mainLoaded, 1)
+		require.NoError(t, packageErrors(mainLoaded))
+		require.Equal(t, "main", mainLoaded[0].Name)
+
+		captured, err := buildAndCaptureOrdinaryArchives(t.Context(), mainCfg, "./cmd/app", mainLoaded[0], t.TempDir())
+		require.NoError(t, err)
+		for _, path := range []string{"example.com/relcapture/cmd/app", "example.com/relcapture/dep"} {
+			require.NotEmpty(t, captured[path], path)
+			_, err := os.Stat(captured[path])
+			require.NoError(t, err)
+		}
+	})
 }
