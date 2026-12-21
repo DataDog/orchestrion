@@ -160,10 +160,25 @@ func loadResolvedPackages(ctx context.Context, req *ResolveRequest, log zerolog.
 		return resolvedPackageSet{}, err
 	}
 
-	captured, err := buildAndCaptureOrdinaryArchives(ctx, *loadConfig, req.Pattern, pkgs[0], req.TempDir)
-	if err != nil {
-		log.Error().Str("pattern", req.Pattern).Err(err).Msg("pkgs.Resolve archive build failed")
-		return resolvedPackageSet{}, err
+	captured := make(map[string]string)
+	for _, root := range pkgs {
+		if root.PkgPath != "" && captured[root.PkgPath] != "" {
+			continue
+		}
+		pattern := req.Pattern
+		if len(pkgs) > 1 && root.PkgPath != "" {
+			pattern = root.PkgPath
+		}
+		rootCaptured, err := buildAndCaptureOrdinaryArchives(ctx, *loadConfig, pattern, root, req.TempDir)
+		if err != nil {
+			log.Error().Str("pattern", pattern).Err(err).Msg("pkgs.Resolve archive build failed")
+			return resolvedPackageSet{}, err
+		}
+		for k, v := range rootCaptured {
+			if v != "" {
+				captured[k] = v
+			}
+		}
 	}
 	assignCapturedExportFiles(pkgs, captured)
 
