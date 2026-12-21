@@ -9,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+
+	"github.com/DataDog/orchestrion/internal/jobserver/pkgs"
 )
 
 // ParseCommand parses the Go tool call and its arguments and returns it as a [Command]. The go tool
@@ -38,7 +40,7 @@ func ParseCommand(ctx context.Context, importPath string, args []string) (Comman
 		return parseLinkCommand(ctx, args)
 	// We currently don't need to inject other tool calls, so we parse them as generic unsupported commands
 	default:
-		return &command{args: args}, nil
+		return &command{args: pkgs.RewriteCaptureCoverArgs(importPath, args)}, nil
 	}
 }
 
