@@ -197,15 +197,6 @@ func buildAndCaptureInternalModuleCacheArchives(
 	if err != nil {
 		return nil, err
 	}
-	if tempDir != "" {
-		if err := os.MkdirAll(tempDir, 0o755); err != nil {
-			return nil, fmt.Errorf("creating archive directory %q: %w", tempDir, err)
-		}
-	}
-	archiveDir, err := os.MkdirTemp(tempDir, "orchestrion-internal-archives-")
-	if err != nil {
-		return nil, fmt.Errorf("creating internal archive directory: %w", err)
-	}
 
 	captured := make(map[string]string)
 
@@ -283,6 +274,26 @@ func buildAndCaptureInternalModuleCacheArchives(
 	slices.Sort(remaining)
 	remaining = slices.Compact(remaining)
 
+	if len(remaining) == 0 {
+		return captured, nil
+	}
+
+	if tempDir != "" {
+		if err := os.MkdirAll(tempDir, 0o755); err != nil {
+			return nil, fmt.Errorf("creating archive directory %q: %w", tempDir, err)
+		}
+	}
+	archiveDir, err := os.MkdirTemp(tempDir, "orchestrion-internal-archives-")
+	if err != nil {
+		return nil, fmt.Errorf("creating internal archive directory: %w", err)
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.RemoveAll(archiveDir)
+		}
+	}()
+
 	for _, pkgPath := range remaining {
 		sum := sha256.Sum256([]byte(pkgPath))
 		outArchive := filepath.Join(archiveDir, hex.EncodeToString(sum[:16])+".a")
@@ -292,6 +303,7 @@ func buildAndCaptureInternalModuleCacheArchives(
 		captured[pkgPath] = outArchive
 	}
 
+	ok = true
 	return captured, nil
 }
 
@@ -443,6 +455,12 @@ func buildAndCaptureLibraryArchives(
 	if err != nil {
 		return nil, fmt.Errorf("creating library archive directory: %w", err)
 	}
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.RemoveAll(archiveDir)
+		}
+	}()
 
 	buildOne := func(ctx context.Context, pkgPath string) (string, error) {
 		sum := sha256.Sum256([]byte(pkgPath))
@@ -462,6 +480,7 @@ func buildAndCaptureLibraryArchives(
 	captured := map[string]string{rootPkgPath: rootArchive}
 
 	if root == nil {
+		ok = true
 		return captured, nil
 	}
 
@@ -493,6 +512,7 @@ func buildAndCaptureLibraryArchives(
 	if err := grp.Wait(); err != nil {
 		return nil, err
 	}
+	ok = true
 	return captured, nil
 }
 
@@ -559,7 +579,12 @@ func runCaptureCommand(
 			return nil, fmt.Errorf("writing capture main backing file: %w", err)
 		}
 	}
+	ok := false
 	defer func() {
+		if !ok {
+			_ = os.RemoveAll(captureDir)
+			return
+		}
 		_ = os.Remove(capturePath)
 		_ = os.Remove(outPath)
 		if mainBackingPath != "" {
@@ -610,6 +635,7 @@ func runCaptureCommand(
 	if err := json.Unmarshal(data, &captured); err != nil {
 		return nil, fmt.Errorf("parsing captured archive map for %q: %w", opts.targetPattern, err)
 	}
+	ok = true
 	return captured, nil
 }
 
@@ -728,6 +754,7 @@ func CaptureLinkImportCfg(ctx context.Context, importCfgPath string, workDir str
 		return fmt.Errorf("writing captured archive map %q: %w", tmpPath, err)
 	}
 	if err := os.Rename(tmpPath, capturePath); err != nil {
+		_ = os.Remove(tmpPath)
 		return fmt.Errorf("committing captured archive map %q: %w", capturePath, err)
 	}
 	return nil
