@@ -254,7 +254,7 @@ func waitForURLFile(ctx context.Context, path string, cmd *exec.Cmd, exitChan <-
 	}
 }
 
-var jobserverStartTimeout = 5 * time.Second
+var jobserverStartTimeout = 15 * time.Second
 
 func init() {
 	const envVarName = "ORCHESTRION_JOB_SERVER_START_TIMEOUT_SECONDS"
