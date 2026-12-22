@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/DataDog/orchestrion/internal/jobserver"
@@ -236,6 +237,13 @@ func init() {
 		return
 	}
 
+	if handled, err := captureLinkFromToolArgs(context.Background(), os.Args[2:]); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	} else if handled {
+		os.Exit(0)
+	}
+
 	// We're invoked with `toolexec` so pretend we're a toolexec proxy...
 	cmd := exec.Command(os.Args[2], os.Args[3:]...)
 	cmd.Stdin = os.Stdin
@@ -251,4 +259,35 @@ func init() {
 		os.Exit(1)
 	}
 	os.Exit(0)
+}
+
+func captureLinkFromToolArgs(ctx context.Context, args []string) (bool, error) {
+	capturePath := pkgs.CaptureLinkCfgPath()
+	if capturePath == "" || len(args) < 2 {
+		return false, nil
+	}
+	base := strings.TrimSuffix(filepath.Base(args[0]), ".exe")
+	if base != "link" {
+		return false, nil
+	}
+	var importCfgPath string
+	for i := 1; i < len(args); i++ {
+		if args[i] == "-importcfg" && i+1 < len(args) {
+			importCfgPath = args[i+1]
+			break
+		}
+		if v, ok := strings.CutPrefix(args[i], "-importcfg="); ok {
+			importCfgPath = v
+			break
+		}
+	}
+	if importCfgPath == "" {
+		return false, nil
+	}
+
+	workDir := filepath.Clean(filepath.Dir(filepath.Dir(importCfgPath)))
+	if err := pkgs.CaptureLinkImportCfg(ctx, importCfgPath, workDir, capturePath); err != nil {
+		return true, err
+	}
+	return true, nil
 }

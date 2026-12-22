@@ -21,6 +21,13 @@ import (
 )
 
 func (w Weaver) OnLink(ctx context.Context, cmd *proxy.LinkCommand) (err error) {
+	if capturePath := pkgs.CaptureLinkCfgPath(); capturePath != "" {
+		if err := pkgs.CaptureLinkImportCfg(ctx, cmd.Flags.ImportCfg, cmd.WorkDir, capturePath); err != nil {
+			return err
+		}
+		return proxy.ErrSkipCommand
+	}
+
 	spanOptions := []tracer.StartSpanOption{tracer.ResourceName(w.ImportPath)}
 	if w.Variant != "" {
 		spanOptions = append(spanOptions, tracer.Tag("variant", w.Variant))

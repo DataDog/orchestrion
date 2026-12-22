@@ -87,7 +87,7 @@ func BuildCmd(ctx context.Context, goArgs []string, opts ...Option) (_ *exec.Cmd
 	var (
 		server         *jobserver.Server
 		serverStartErr error
-		env            = os.Environ()
+		env            = stripCaptureEnv(os.Environ())
 	)
 	cleanup = func() {}
 	if len(argv) > 1 {
@@ -199,4 +199,15 @@ func Run(ctx context.Context, goArgs []string, opts ...Option) error {
 
 	log.Debug().Str("command", cmd.String()).Msg("Command execution completed successfully")
 	return nil
+}
+
+func stripCaptureEnv(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, entry := range env {
+		if strings.HasPrefix(entry, "ORCHESTRION_CAPTURE_") {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
 }

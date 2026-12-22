@@ -119,8 +119,8 @@ func buildReverseTestVariant(req *ResolveRequest, config packages.Config) (resol
 	// as the nested test graph. Synthetic importers receive this closure directly
 	// and therefore cannot recurse into the jobserver while it is being built.
 	config.Tests = false
-	config.Mode = packages.NeedName | packages.NeedImports | packages.NeedDeps |
-		packages.NeedExportFile | packages.NeedForTest
+	config.Mode = packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedDeps |
+		packages.NeedForTest
 	targets, err := packages.Load(&config, req.TestVariantFor)
 	if err != nil {
 		return resolvedPackageSet{}, fmt.Errorf("loading authoritative reverse test target %q: %w", req.TestVariantFor, err)
@@ -128,6 +128,12 @@ func buildReverseTestVariant(req *ResolveRequest, config packages.Config) (resol
 	if err := packageErrors(targets); err != nil {
 		return resolvedPackageSet{}, fmt.Errorf("loading authoritative reverse test target %q: %w", req.TestVariantFor, err)
 	}
+	targetPkg := findPackage(collectPackages(targets), req.TestVariantFor)
+	targetCaptured, err := buildAndCaptureOrdinaryArchives(config.Context, config, req.TestVariantFor, targetPkg, req.TempDir)
+	if err != nil {
+		return resolvedPackageSet{}, fmt.Errorf("building authoritative reverse test target %q: %w", req.TestVariantFor, err)
+	}
+	assignCapturedExportFiles(targets, targetCaptured)
 	overrides := make(ResolveResponse)
 	for _, target := range targets {
 		if err := overrides.mergeFrom(target); err != nil {
@@ -184,8 +190,8 @@ func buildReverseTestVariant(req *ResolveRequest, config packages.Config) (resol
 	defer cleanup()
 
 	config.Tests = true
-	config.Mode = packages.NeedName | packages.NeedCompiledGoFiles | packages.NeedImports |
-		packages.NeedDeps | packages.NeedExportFile | packages.NeedForTest
+	config.Mode = packages.NeedName | packages.NeedFiles | packages.NeedImports |
+		packages.NeedDeps | packages.NeedForTest
 	loaded, err := packages.Load(&config, req.TestVariantFor)
 	if err != nil {
 		return resolvedPackageSet{}, fmt.Errorf("loading reverse test variants for %q: %w", req.TestVariantFor, err)
@@ -195,7 +201,13 @@ func buildReverseTestVariant(req *ResolveRequest, config packages.Config) (resol
 	}
 	all := collectPackages(loaded)
 	root := findTestVariant(all, req.Pattern, req.TestVariantFor)
-	if root == nil {
+	if root != nil {
+		captured, err := buildAndCaptureTestArchives(config.Context, config, req.TestVariantFor, req.TempDir)
+		if err != nil {
+			return resolvedPackageSet{}, fmt.Errorf("building reverse test variants for %q: %w", req.TestVariantFor, err)
+		}
+		assignCapturedExportFiles(loaded, captured)
+	} else {
 		// The synthetic importer may itself be a link dependency that is absent
 		// from the package-under-test graph. Build that root in the same flavored
 		// universe; the generated test main will import the rebuilt root directly.
@@ -211,6 +223,11 @@ func buildReverseTestVariant(req *ResolveRequest, config packages.Config) (resol
 		if root == nil {
 			return resolvedPackageSet{}, fmt.Errorf("Go did not produce reverse test variant %q for %q", req.Pattern, req.TestVariantFor)
 		}
+		captured, err := buildAndCaptureOrdinaryArchives(config.Context, config, req.Pattern, root, req.TempDir)
+		if err != nil {
+			return resolvedPackageSet{}, fmt.Errorf("building standalone reverse test variant %q for %q: %w", req.Pattern, req.TestVariantFor, err)
+		}
+		assignCapturedExportFiles(standalone, captured)
 	}
 
 	resp := make(ResolveResponse)

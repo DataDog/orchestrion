@@ -8,6 +8,7 @@ package pkgs
 import (
 	"context"
 	"crypto/sha256"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -190,5 +191,65 @@ func TestCollectTestVariantClosureRequiresExports(t *testing.T) {
 func TestTestVariantOverlay(t *testing.T) {
 	source, err := testVariantOverlay("subject", "example.com/linkdep")
 	require.NoError(t, err)
-	assert.Equal(t, "package subject_test\n\nimport _ \"example.com/linkdep\"\n", string(source))
+	assert.Equal(t, "package subject_test\n\nimport (\n\t_ \"example.com/linkdep\"\n\t\"testing\"\n)\n\nfunc TestOrchestrionLinkDeps(*testing.T) {}\n", string(source))
+}
+
+func TestResolveTestTargetProvenanceComparesFingerprints(t *testing.T) {
+	dir := t.TempDir()
+	writeFile := func(name, contents string) {
+		t.Helper()
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(contents), 0o644))
+	}
+	writeFile("go.mod", "module example.com/covprov\n\ngo 1.25\n")
+	writeFile("subject/subject.go", "package subject\n\nfunc Value() int { return 42 }\n")
+	writeFile("subject/subject_test.go", "package subject_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/covprov/subject\"\n)\n\nfunc TestValue(t *testing.T) { if subject.Value() != 42 { t.Fail() } }\n")
+
+	const target = "example.com/covprov/subject"
+	baseCfg := packages.Config{
+		Context: context.Background(),
+		Mode:    packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedDeps,
+		Dir:     dir,
+		Env:     os.Environ(),
+	}
+	coveredCfg := baseCfg
+	coveredCfg.BuildFlags = []string{"-cover", "-coverpkg=" + target}
+
+	loaded, err := packages.Load(&coveredCfg, target)
+	require.NoError(t, err)
+	require.Len(t, loaded, 1)
+	require.NoError(t, packageErrors(loaded))
+
+	coveredFirst, err := buildAndCaptureLibraryArchives(context.Background(), coveredCfg, target, loaded[0], t.TempDir())
+	require.NoError(t, err)
+	plainFirst, err := buildAndCaptureLibraryArchives(context.Background(), baseCfg, target, loaded[0], t.TempDir())
+	require.NoError(t, err)
+
+	req := &ResolveRequest{
+		Dir:            dir,
+		Pattern:        target,
+		TestVariantFor: target,
+		TempDir:        t.TempDir(),
+	}
+
+	// Same archive content at different temp paths must not mark ForTest.
+	sameResp, err := resolveTestTargetProvenance(
+		context.Background(),
+		req,
+		ResolveResponse{target: {ExportFile: coveredFirst[target]}},
+		coveredCfg,
+	)
+	require.NoError(t, err)
+	assert.Empty(t, sameResp[target].ForTest)
+
+	// Different archive content (uncovered vs covered) must mark ForTest.
+	diffResp, err := resolveTestTargetProvenance(
+		context.Background(),
+		req,
+		ResolveResponse{target: {ExportFile: plainFirst[target]}},
+		coveredCfg,
+	)
+	require.NoError(t, err)
+	assert.Equal(t, target, diffResp[target].ForTest)
 }

@@ -138,10 +138,8 @@ func loadResolvedPackages(ctx context.Context, req *ResolveRequest, log zerolog.
 		buildFlags = scopeInferredTestCoverage(buildFlags, testCoverageMode, testPackagesWithoutTests)
 	}
 	loadConfig := &packages.Config{
-		Context: ctx,
-		Mode: packages.NeedExportFile | packages.NeedFiles |
-			packages.NeedCompiledGoFiles | packages.NeedDeps | packages.NeedImports |
-			packages.NeedName,
+		Context:    ctx,
+		Mode:       packages.NeedFiles | packages.NeedDeps | packages.NeedImports | packages.NeedName | packages.NeedModule,
 		Dir:        req.Dir,
 		Env:        env,
 		BuildFlags: buildFlags,
@@ -157,6 +155,32 @@ func loadResolvedPackages(ctx context.Context, req *ResolveRequest, log zerolog.
 	if len(pkgs) == 0 {
 		return resolvedPackageSet{}, fmt.Errorf("no packages returned for pattern: %q", req.Pattern)
 	}
+	if err := packageErrors(pkgs); err != nil {
+		log.Error().Str("pattern", req.Pattern).Err(err).Msg("pkgs.Resolve failed")
+		return resolvedPackageSet{}, err
+	}
+
+	captured := make(map[string]string)
+	for _, root := range pkgs {
+		if root.PkgPath != "" && captured[root.PkgPath] != "" {
+			continue
+		}
+		pattern := req.Pattern
+		if len(pkgs) > 1 && root.PkgPath != "" {
+			pattern = root.PkgPath
+		}
+		rootCaptured, err := buildAndCaptureOrdinaryArchives(ctx, *loadConfig, pattern, root, req.TempDir)
+		if err != nil {
+			log.Error().Str("pattern", pattern).Err(err).Msg("pkgs.Resolve archive build failed")
+			return resolvedPackageSet{}, err
+		}
+		for k, v := range rootCaptured {
+			if v != "" {
+				captured[k] = v
+			}
+		}
+	}
+	assignCapturedExportFiles(pkgs, captured)
 
 	resp := make(ResolveResponse)
 	var errs error
@@ -181,7 +205,7 @@ func loadResolvedPackages(ctx context.Context, req *ResolveRequest, log zerolog.
 }
 
 func scopeInferredTestCoverage(buildFlags []string, mode string, pkgs []string) []string {
-	result := withoutCoverageBuildFlags(buildFlags)
+	result := stripCaptureCoverageFlags(buildFlags)
 	if len(pkgs) == 0 {
 		return result
 	}
@@ -194,11 +218,14 @@ func scopeInferredTestCoverage(buildFlags []string, mode string, pkgs []string) 
 
 func buildFlagsHaveCoverage(buildFlags []string) bool {
 	enabled := false
-	for _, flag := range buildFlags {
-		name, value, assigned := strings.Cut(flag, "=")
+	for i := 0; i < len(buildFlags); i++ {
+		name, value, assigned := splitCaptureFlag(buildFlags[i])
 		switch name {
 		case "-covermode", "-coverpkg":
 			enabled = true
+			if !assigned && i+1 < len(buildFlags) {
+				i++
+			}
 		case "-cover":
 			if !assigned {
 				enabled = true
@@ -208,18 +235,6 @@ func buildFlagsHaveCoverage(buildFlags []string) bool {
 		}
 	}
 	return enabled
-}
-
-func withoutCoverageBuildFlags(buildFlags []string) []string {
-	result := make([]string, 0, len(buildFlags)+3)
-	for _, flag := range buildFlags {
-		name, _, _ := strings.Cut(flag, "=")
-		if name == "-cover" || name == "-covermode" || name == "-coverpkg" {
-			continue
-		}
-		result = append(result, flag)
-	}
-	return result
 }
 
 func (r ResolveResponse) mergeFrom(pkg *packages.Package) error {
