@@ -311,7 +311,7 @@ func TestBuildAndCaptureArchivesRelativePattern(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, []byte(contents), 0o644))
 	}
 	writeFile("go.mod", "module example.com/relcapture\n\ngo 1.25\n")
-	writeFile("dep/dep.go", "package dep\n\nfunc Value() int { return 7 }\n")
+	writeFile("dep/dep.go", "package dep\n\nimport \"runtime\"\n\nfunc Value() int { return len(runtime.GOOS) + 7 }\n")
 	writeFile("root.go", "package relcapture\n\nimport \"example.com/relcapture/dep\"\n\nfunc Value() int { return dep.Value() }\n")
 	t.Setenv("GOFLAGS", "")
 
@@ -488,20 +488,37 @@ func TestBuildAndCaptureArchivesRelativePattern(t *testing.T) {
 		}
 	})
 
+	t.Run("runtime-free-closure-skips-synthetic-main", func(t *testing.T) {
+		writeFile("leaf/leaf.go", "package leaf\n\nfunc Value() int { return 1 }\n")
+		leafLoaded, err := packages.Load(&cfg, "./leaf")
+		require.NoError(t, err)
+		require.Len(t, leafLoaded, 1)
+		require.NoError(t, packageErrors(leafLoaded))
+		require.False(t, closureContains(leafLoaded[0], "runtime"))
+
+		// Without -toolexec, runCaptureCommand would fail because no link hook
+		// writes importcfg.json. Succeeding here proves direct archive capture ran.
+		captured, err := buildAndCaptureOrdinaryArchives(t.Context(), cfg, "./leaf", leafLoaded[0], t.TempDir())
+		require.NoError(t, err)
+		require.NotEmpty(t, captured["example.com/relcapture/leaf"])
+		assert.FileExists(t, captured["example.com/relcapture/leaf"])
+	})
+
 	t.Run("stdlib-internal-fallback", func(t *testing.T) {
 		tool, err := os.Executable()
 		require.NoError(t, err)
 		intCfg := cfg
 		intCfg.BuildFlags = []string{"-toolexec=" + strconv.Quote(tool) + " toolexec"}
-		intLoaded, err := packages.Load(&intCfg, "internal/bytealg")
+		intLoaded, err := packages.Load(&intCfg, "internal/reflectlite")
 		require.NoError(t, err)
 		require.Len(t, intLoaded, 1)
 		require.NoError(t, packageErrors(intLoaded))
+		require.True(t, closureContains(intLoaded[0], "runtime"))
 
-		captured, err := buildAndCaptureOrdinaryArchives(t.Context(), intCfg, "internal/bytealg", intLoaded[0], t.TempDir())
+		captured, err := buildAndCaptureOrdinaryArchives(t.Context(), intCfg, "internal/reflectlite", intLoaded[0], t.TempDir())
 		require.NoError(t, err)
-		require.NotEmpty(t, captured["internal/bytealg"])
-		_, err = os.Stat(captured["internal/bytealg"])
+		require.NotEmpty(t, captured["internal/reflectlite"])
+		_, err = os.Stat(captured["internal/reflectlite"])
 		require.NoError(t, err)
 	})
 

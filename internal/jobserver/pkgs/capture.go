@@ -143,6 +143,13 @@ func buildAndCaptureOrdinaryArchives(
 		}
 	}
 
+	// Every main package depends on runtime. If the closure does not already
+	// depend on runtime, a synthetic main introduces it and can deadlock nbt
+	// when weaving runtime itself. Build library archives directly instead.
+	if root != nil && !closureContains(root, "runtime") {
+		return buildAndCaptureLibraryArchives(ctx, config, pkgPath, root, tempDir)
+	}
+
 	key := sha256.Sum256([]byte(pkgPath))
 	dirName := capturePkgPrefix + hex.EncodeToString(key[:8])
 
