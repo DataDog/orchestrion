@@ -139,7 +139,7 @@ func loadResolvedPackages(ctx context.Context, req *ResolveRequest, log zerolog.
 	}
 	loadConfig := &packages.Config{
 		Context:    ctx,
-		Mode:       packages.NeedFiles | packages.NeedDeps | packages.NeedImports | packages.NeedName,
+		Mode:       packages.NeedFiles | packages.NeedDeps | packages.NeedImports | packages.NeedName | packages.NeedModule,
 		Dir:        req.Dir,
 		Env:        env,
 		BuildFlags: buildFlags,

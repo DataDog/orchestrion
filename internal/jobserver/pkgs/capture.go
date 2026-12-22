@@ -208,7 +208,7 @@ func buildAndCaptureInternalModuleCacheArchives(
 	root *packages.Package,
 	tempDir string,
 ) (map[string]string, error) {
-	config, archiveFlags, err := directArchiveConfig(ctx, config, pattern)
+	config, archiveFlags, err := directArchiveConfig(ctx, config, pattern, root)
 	if err != nil {
 		return nil, err
 	}
@@ -457,7 +457,7 @@ func buildAndCaptureLibraryArchives(
 	if root != nil && root.PkgPath != "" {
 		rootPkgPath = root.PkgPath
 	}
-	config, archiveFlags, err := directArchiveConfig(ctx, config, rootPkgPath)
+	config, archiveFlags, err := directArchiveConfig(ctx, config, rootPkgPath, root)
 	if err != nil {
 		return nil, err
 	}

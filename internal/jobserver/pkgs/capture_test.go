@@ -317,7 +317,7 @@ func TestBuildAndCaptureArchivesRelativePattern(t *testing.T) {
 
 	cfg := packages.Config{
 		Context: context.Background(),
-		Mode:    packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedDeps,
+		Mode:    packages.NeedName | packages.NeedFiles | packages.NeedImports | packages.NeedDeps | packages.NeedModule,
 		Dir:     dir,
 		Env:     os.Environ(),
 	}
@@ -502,6 +502,57 @@ func TestBuildAndCaptureArchivesRelativePattern(t *testing.T) {
 		require.NoError(t, err)
 		require.NotEmpty(t, captured["example.com/relcapture/leaf"])
 		assert.FileExists(t, captured["example.com/relcapture/leaf"])
+	})
+
+	t.Run("direct-archive-preserves-unscoped-coverage", func(t *testing.T) {
+		writeFile("withfmt/withfmt.go", "package withfmt\n\nimport (\n\t\"fmt\"\n\t\"example.com/relcapture/dep\"\n)\n\nfunc Show() string { return fmt.Sprint(dep.Value()) }\n")
+		fmtLoaded, err := packages.Load(&cfg, "./withfmt")
+		require.NoError(t, err)
+		require.Len(t, fmtLoaded, 1)
+		require.NoError(t, packageErrors(fmtLoaded))
+
+		plain, err := buildAndCaptureLibraryArchives(t.Context(), cfg, "example.com/relcapture/withfmt", fmtLoaded[0], t.TempDir())
+		require.NoError(t, err)
+
+		for _, tc := range []struct {
+			name string
+			cfg  packages.Config
+		}{
+			{
+				name: "command-line",
+				cfg: packages.Config{
+					Context:    t.Context(),
+					Dir:        dir,
+					Env:        os.Environ(),
+					BuildFlags: []string{"-cover"},
+				},
+			},
+			{
+				name: "GOFLAGS",
+				cfg: packages.Config{
+					Context: t.Context(),
+					Dir:     dir,
+					Env:     append(slices.Clone(os.Environ()), "GOFLAGS=-cover"),
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				captured, err := buildAndCaptureOrdinaryArchives(t.Context(), tc.cfg, "./withfmt", fmtLoaded[0], t.TempDir())
+				require.NoError(t, err)
+
+				fp := func(path string) string {
+					t.Helper()
+					v, err := archive.Fingerprint(path)
+					require.NoError(t, err)
+					return v
+				}
+				// External stdlib dependency fmt must stay uncovered.
+				assert.Equal(t, fp(plain["fmt"]), fp(captured["fmt"]))
+				// Main-module target and main-module dependency must be covered.
+				assert.NotEqual(t, fp(plain["example.com/relcapture/withfmt"]), fp(captured["example.com/relcapture/withfmt"]))
+				assert.NotEqual(t, fp(plain["example.com/relcapture/dep"]), fp(captured["example.com/relcapture/dep"]))
+			})
+		}
 	})
 
 	t.Run("stdlib-internal-fallback", func(t *testing.T) {

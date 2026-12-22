@@ -84,7 +84,7 @@ func scopeCaptureConfigWithSettings(config packages.Config, settings captureGoSe
 
 // directArchiveConfig returns scoped settings and flags for building each
 // archive without a main package.
-func directArchiveConfig(ctx context.Context, config packages.Config, rootPath string) (packages.Config, []string, error) {
+func directArchiveConfig(ctx context.Context, config packages.Config, rootPath string, root *packages.Package) (packages.Config, []string, error) {
 	settings, err := loadCaptureGoSettings(ctx, config)
 	if err != nil {
 		return config, nil, err
@@ -94,6 +94,17 @@ func directArchiveConfig(ctx context.Context, config packages.Config, rootPath s
 		return config, nil, err
 	}
 	allFlags := slices.Concat(settings.envFlags, config.BuildFlags)
+	if buildFlagsHaveCoverage(allFlags) && captureFlagValue(allFlags, "-coverpkg") == "" {
+		// Without -coverpkg, `go build -cover <target>` covers the command-line
+		// target and packages in the main module, not external dependencies.
+		// Freeze that selection before rebuilding dependencies individually as
+		// command-line targets.
+		if coverPkgs := defaultCaptureCoverPkgs(rootPath, root); len(coverPkgs) > 0 {
+			coverFlag := "-coverpkg=" + strings.Join(coverPkgs, ",")
+			config.BuildFlags = append(slices.Clone(config.BuildFlags), coverFlag)
+			allFlags = append(allFlags, coverFlag)
+		}
+	}
 	mode := captureBuildMode(allFlags)
 	compiler := captureFlagValue(allFlags, "-compiler")
 	flags := stripCaptureConflictingFlags(config.BuildFlags)
@@ -115,6 +126,28 @@ func directArchiveConfig(ctx context.Context, config packages.Config, rootPath s
 		}
 	}
 	return config, flags, nil
+}
+
+// defaultCaptureCoverPkgs mirrors cmd/go/internal/load/pkg.go
+// PrepareForCoverageBuild when -cover is enabled without -coverpkg: cover the
+// command-line target and every package in the main module.
+func defaultCaptureCoverPkgs(rootPath string, root *packages.Package) []string {
+	var coverPkgs []string
+	if rootPath != "" && rootPath != "unsafe" {
+		coverPkgs = append(coverPkgs, rootPath)
+	}
+	if root != nil {
+		for _, pkg := range collectPackages([]*packages.Package{root}) {
+			if pkg.PkgPath == "" || pkg.PkgPath == "unsafe" {
+				continue
+			}
+			if pkg.Module != nil && pkg.Module.Main {
+				coverPkgs = append(coverPkgs, pkg.PkgPath)
+			}
+		}
+	}
+	slices.Sort(coverPkgs)
+	return slices.Compact(coverPkgs)
 }
 
 // gcArchiveCodegen mirrors cmd/go/internal/work/init.go buildModeInit code

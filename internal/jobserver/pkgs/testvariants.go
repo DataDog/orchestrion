@@ -183,7 +183,7 @@ func resolveTestTargetProvenance(ctx context.Context, req *ResolveRequest, resp 
 			}
 			coveredArchive = captured[req.TestVariantFor]
 		} else {
-			scopedCfg, archiveFlags, err := directArchiveConfig(ctx, config, req.TestVariantFor)
+			scopedCfg, archiveFlags, err := directArchiveConfig(ctx, config, req.TestVariantFor, variant)
 			if err != nil {
 				return nil, fmt.Errorf("configuring covered test target %q: %w", req.TestVariantFor, err)
 			}
