@@ -6,7 +6,7 @@ replace github.com/DataDog/orchestrion => ..
 
 require (
 	github.com/DataDog/dd-trace-go/orchestrion/all/v2 v2.13.0-rc.2
-	github.com/DataDog/orchestrion v1.16.0-rc.1
+	github.com/DataDog/orchestrion v1.16.0-rc.2
 )
 
 require (
