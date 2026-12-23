@@ -80,6 +80,15 @@ func Connect(addr string) (*Client, error) {
 	return nil, fmt.Errorf("failed to connect to NATS job server at %s after %d attempts: %w", addr, maxRetries, lastErr)
 }
 
+// Dial makes a single attempt at connecting to the NATS server at addr without retries.
+func Dial(addr string, timeout time.Duration) (*Client, error) {
+	conn, err := dial(addr, timeout)
+	if err != nil {
+		return nil, err
+	}
+	return New(conn), nil
+}
+
 // dial makes a single attempt at connecting to the NATS server at addr.
 func dial(addr string, timeout time.Duration) (*nats.Conn, error) {
 	return nats.Connect(

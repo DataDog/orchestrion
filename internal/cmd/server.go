@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"sync"
 	"time"
 
 	"github.com/DataDog/orchestrion/internal/filelock"
@@ -162,7 +163,15 @@ func startWithURLFile(ctx context.Context, opts *jobserver.Options, urlFile stri
 		Str("url", clientURL).
 		Msg("Server component successfully started")
 
-	// Write the ClientURL into the urlFile
+	// Write the ClientURL into the urlFile, truncating any stale content first.
+	if err := file.Truncate(0); err != nil {
+		server.Close()
+		return cli.Exit(fmt.Errorf("failed to truncate URL file at %q: %w", urlFile, err), 1)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		server.Close()
+		return cli.Exit(fmt.Errorf("failed to seek URL file at %q: %w", urlFile, err), 1)
+	}
 	if _, err := file.Write([]byte(clientURL)); err != nil {
 		server.Close()
 		return cli.Exit(fmt.Errorf("failed to write URL file at %q: %w", urlFile, err), 1)
@@ -195,14 +204,17 @@ func startWithURLFile(ctx context.Context, opts *jobserver.Options, urlFile stri
 // cancellation function that can be used to uninstall the signal handler.
 func deleteOnInterrupt(ctx context.Context, path string) func() {
 	sigChan := make(chan os.Signal, 1)
+	var stopOnce sync.Once
 	cancel := func() {
-		signal.Stop(sigChan)
-		close(sigChan)
+		stopOnce.Do(func() {
+			signal.Stop(sigChan)
+			close(sigChan)
+		})
 	}
 
 	go func() {
-		_, closed := <-sigChan
-		if closed {
+		_, ok := <-sigChan
+		if !ok {
 			return
 		}
 		defer cancel()
@@ -232,7 +244,7 @@ func hasURLToRunningServer(file io.ReadSeeker) (string, error) {
 	}
 
 	url := string(urlData)
-	conn, err := client.Connect(url)
+	conn, err := client.Dial(url, time.Second)
 	if err != nil {
 		return "", nil
 	}
