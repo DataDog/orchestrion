@@ -17,6 +17,7 @@ import (
 	__orchestrion_crashtracker "github.com/DataDog/dd-trace-go/v2/crashtracker"
 	__orchestrion_tracer "github.com/DataDog/dd-trace-go/v2/ddtrace/tracer"
 	__orchestrion_env "github.com/DataDog/dd-trace-go/v2/instrumentation/env"
+	__orchestrion_crashtrackerstate "github.com/DataDog/dd-trace-go/v2/internal/crashtrackerstate"
 	__orchestrion_profiler "github.com/DataDog/dd-trace-go/v2/profiler"
 )
 
@@ -61,3 +62,5 @@ func init() {
 		}
 	}
 }
+
+var _ = __orchestrion_crashtrackerstate.MarkSupervisorPending()

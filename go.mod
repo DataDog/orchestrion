@@ -3,7 +3,7 @@ module github.com/DataDog/orchestrion
 go 1.26.0
 
 require (
-	github.com/DataDog/dd-trace-go/v2 v2.13.0-rc.1
+	github.com/DataDog/dd-trace-go/v2 v2.13.0-rc.2
 	github.com/anchore/ar v0.0.0-20261211142333-3987d8d4c456
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/dave/dst v0.28.0
