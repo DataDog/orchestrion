@@ -10,8 +10,8 @@ var Handlers = []func() int{func() int { return 0 }}
 
 func Use() int {
   var _ any
-  _ = (Plain)(1)
-  _ = (F[int])(1)
+  _ = /*line <generated>:1*/ Mark( /*line input.go:12*/ (Plain)(1))
+  _ = /*line <generated>:1*/ Mark( /*line input.go:13*/ (F[int])(1))
   _ = /*line <generated>:1*/ Mark( /*line input.go:14*/ Ctl[int](0))
   return (Handlers)[0]()
 }
