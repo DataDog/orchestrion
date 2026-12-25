@@ -320,3 +320,63 @@ func TestTypeName_Matches(t *testing.T) {
 		})
 	}
 }
+
+func TestTypeName_AsNode(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		tn       TypeName
+		wantType string
+		wantStar bool
+	}{
+		{name: "qualified", tn: MustTypeName("net/http.Request"), wantType: "*dst.IdentQualified"},
+		{name: "local type", tn: MustTypeName("MyType"), wantType: "*dst.Ident", wantStar: false},
+		{name: "any", tn: MustTypeName("any"), wantType: "*dst.InterfaceType"},
+		{name: "pointer any", tn: MustTypeName("*any"), wantType: "*dst.StarExpr", wantStar: true},
+		{name: "byte", tn: MustTypeName("byte"), wantType: "*dst.Ident"},
+		{name: "rune", tn: MustTypeName("rune"), wantType: "*dst.Ident"},
+		{name: "bool predeclared", tn: MustTypeName("bool"), wantType: "*dst.Ident"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			node := tc.tn.AsNode()
+			switch tc.wantType {
+			case "*dst.InterfaceType":
+				iface, ok := node.(*dst.InterfaceType)
+				require.True(t, ok, "got %T", node)
+				require.Empty(t, iface.Methods.List)
+			case "*dst.StarExpr":
+				star, ok := node.(*dst.StarExpr)
+				require.True(t, ok, "got %T", node)
+				_, ok = star.X.(*dst.InterfaceType)
+				require.True(t, ok, "star target got %T", star.X)
+			case "*dst.Ident":
+				ident, ok := node.(*dst.Ident)
+				require.True(t, ok, "got %T", node)
+				assert.Empty(t, ident.Path)
+				switch tc.tn.Name {
+				case "byte":
+					assert.Equal(t, "uint8", ident.Name)
+				case "rune":
+					assert.Equal(t, "int32", ident.Name)
+				default:
+					assert.Equal(t, tc.tn.Name, ident.Name)
+				}
+			case "*dst.IdentQualified":
+				ident, ok := node.(*dst.Ident)
+				require.True(t, ok, "got %T", node)
+				assert.Equal(t, "net/http", ident.Path)
+				assert.Equal(t, "Request", ident.Name)
+			default:
+				t.Fatalf("unexpected wantType %q", tc.wantType)
+			}
+			if tc.wantStar {
+				_, ok := node.(*dst.StarExpr)
+				require.True(t, ok)
+			}
+		})
+	}
+}
