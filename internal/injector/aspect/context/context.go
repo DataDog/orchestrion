@@ -397,6 +397,29 @@ func IsGenericFunction(ctx AspectContext, expr dst.Expr) bool {
 	return ok && signature.Recv() == nil && signature.TypeParams().Len() > 0
 }
 
+// UnwrapParenExprs strips parenthesis wrappers from a call callee expression.
+func UnwrapParenExprs(expr dst.Expr) dst.Expr {
+	for {
+		paren, ok := expr.(*dst.ParenExpr)
+		if !ok {
+			return expr
+		}
+		expr = paren.X
+	}
+}
+
+// CallCalleeTarget returns a pointer to the innermost non-parenthesis callee
+// of a call, unwrapping any number of parenthesis wrappers.
+func CallCalleeTarget(fun *dst.Expr) *dst.Expr {
+	for {
+		paren, ok := (*fun).(*dst.ParenExpr)
+		if !ok {
+			return fun
+		}
+		fun = &paren.X
+	}
+}
+
 // InstantiatedFunctionTarget returns the operand of an explicit instantiation
 // only when type information identifies it as a declared generic function.
 func InstantiatedFunctionTarget(ctx AspectContext, expr dst.Expr) (*dst.Expr, bool) {

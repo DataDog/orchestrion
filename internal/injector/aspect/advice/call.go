@@ -203,8 +203,8 @@ func (r *redirectCall) Apply(ctx context.AdviceContext) (bool, error) {
 	// whose type arguments cannot be inferred. For every other indexed callee
 	// (ordinary value indexes, or callees without type information), keep the
 	// historical whole-callee replacement.
-	callee := &node.Fun
-	if target, ok := context.InstantiatedFunctionTarget(ctx, node.Fun); ok {
+	callee := context.CallCalleeTarget(&node.Fun)
+	if target, ok := context.InstantiatedFunctionTarget(ctx, *callee); ok {
 		callee = target
 	}
 
