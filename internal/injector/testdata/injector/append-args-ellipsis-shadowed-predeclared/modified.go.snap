@@ -10,40 +10,58 @@ func sink(vals ...any) {}
 func withLen(args []any) {
   len := 1
   _ = len
-  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:8*/ args) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:8*/
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:8*/ args) /*line <generated>:1*/, []interface {
+  }{"woven"})...) /*line input.go:8*/
 }
 
 //line input.go:11
 func withCap(args []any) {
   cap := 1
   _ = cap
-  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:14*/ args) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:14*/
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:14*/ args) /*line <generated>:1*/, []interface {
+  }{"woven"})...) /*line input.go:14*/
 }
 
 //line input.go:17
 func withMake(args []any) {
   make := 1
   _ = make
-  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:20*/ args) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:20*/
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:20*/ args) /*line <generated>:1*/, []interface {
+  }{"woven"})...) /*line input.go:20*/
 }
 
 //line input.go:23
 func withCopy(args []any) {
   copy := 1
   _ = copy
-  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:26*/ args) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:26*/
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:26*/ args) /*line <generated>:1*/, []interface {
+  }{"woven"})...) /*line input.go:26*/
 }
 
 //line input.go:29
 func withNil(args []any) {
   nil := 1
   _ = nil
-  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:32*/ args) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:32*/
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:32*/ args) /*line <generated>:1*/, []interface {
+  }{"woven"})...) /*line input.go:32*/
 }
 
 //line input.go:35
 func withTrue(args []any) {
   true := false
   _ = true
-  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:38*/ args) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:38*/
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:38*/ args) /*line <generated>:1*/, []interface {
+  }{"woven"})...) /*line input.go:38*/
 }

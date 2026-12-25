@@ -1,0 +1,17 @@
+//line input.go:1:1
+package test
+
+//line <generated>:1
+import __orchestrion_slices "slices"
+
+//line input.go:3
+func sink(vals ...any) {}
+
+func printAll(xs []any) {
+  any := 0
+  _ = any
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:8*/ xs) /*line <generated>:1*/, []interface {
+  }{"woven"})...) /*line input.go:8*/
+}
