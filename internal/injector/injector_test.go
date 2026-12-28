@@ -28,6 +28,7 @@ import (
 	"github.com/DataDog/orchestrion/internal/injector/aspect"
 	"github.com/DataDog/orchestrion/internal/injector/aspect/context"
 	"github.com/DataDog/orchestrion/internal/injector/typed"
+	"github.com/DataDog/orchestrion/internal/retrytest"
 	"github.com/DataDog/orchestrion/internal/yaml"
 	"github.com/dave/dst"
 	"github.com/stretchr/testify/assert"
@@ -368,45 +369,17 @@ func runGo(t *testing.T, dir string, args ...string) {
 func runGoRetry(t *testing.T, dir string, args ...string) error {
 	t.Helper()
 
-	const attempts = 3
-	var err error
-	for attempt := range attempts {
+	label := "go " + strings.Join(args, " ")
+	return retrytest.Do(t.Logf, label, func() (string, error) {
 		var stderr bytes.Buffer
 		cmd := exec.Command("go", args...)
 		cmd.Dir = dir
 		cmd.Stdin = os.Stdin
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
-		err = cmd.Run()
-		if err == nil || !transientModuleError(stderr.String()) {
-			return err
-		}
-		t.Logf("go %s attempt %d failed with a transient network error, retrying", strings.Join(args, " "), attempt+1)
-	}
-	return err
-}
-
-// transientModuleError reports whether the go command output describes a
-// temporary failure while downloading a module or verifying its checksum.
-func transientModuleError(output string) bool {
-	for _, s := range []string{
-		"TLS handshake timeout",
-		"i/o timeout",
-		"Client.Timeout",
-		"timeout awaiting response headers",
-		"connection reset by peer",
-		"connection refused",
-		"temporary failure",
-		"server misbehaving",
-		"unexpected EOF",
-		"502 Bad Gateway",
-		"503 Service Unavailable",
-	} {
-		if strings.Contains(output, s) {
-			return true
-		}
-	}
-	return false
+		err := cmd.Run()
+		return stderr.String(), err
+	})
 }
 
 // writeLocalModule creates a local module at dir with the given module path and files.

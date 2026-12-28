@@ -21,6 +21,7 @@ import (
 	"github.com/DataDog/orchestrion/internal/gomod"
 	"github.com/DataDog/orchestrion/internal/injector/config"
 	"github.com/DataDog/orchestrion/internal/integrations"
+	"github.com/DataDog/orchestrion/internal/retrytest"
 	"github.com/DataDog/orchestrion/internal/version"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,39 +35,15 @@ import (
 func pinOrchestrion(ctx context.Context, t *testing.T, opts Options) error {
 	t.Helper()
 
-	const attempts = 3
-	var err error
-	for attempt := range attempts {
-		err = PinOrchestrion(ctx, opts)
-		if err == nil || !transientModuleError(err.Error()) {
-			return err
+	return retrytest.Do(t.Logf, "PinOrchestrion", func() (string, error) {
+		err := PinOrchestrion(ctx, opts)
+		if err == nil {
+			return "", nil
 		}
-		t.Logf("PinOrchestrion attempt %d failed with a transient network error, retrying", attempt+1)
-	}
-	return err
-}
-
-// transientModuleError reports whether the error text describes a temporary
-// failure while downloading a module or verifying its checksum.
-func transientModuleError(text string) bool {
-	for _, s := range []string{
-		"TLS handshake timeout",
-		"i/o timeout",
-		"Client.Timeout",
-		"timeout awaiting response headers",
-		"connection reset by peer",
-		"connection refused",
-		"temporary failure",
-		"server misbehaving",
-		"unexpected EOF",
-		"502 Bad Gateway",
-		"503 Service Unavailable",
-	} {
-		if strings.Contains(text, s) {
-			return true
-		}
-	}
-	return false
+		// gomod.Run and RunGet include the subprocess stderr in their errors, so
+		// the diagnostic reaches the classifier.
+		return err.Error(), err
+	})
 }
 
 func TestPin(t *testing.T) {
