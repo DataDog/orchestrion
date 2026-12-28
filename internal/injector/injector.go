@@ -81,10 +81,13 @@ type (
 		Aspects   []*aspect.Aspect
 	}
 
-	result struct {
+	wovenFile struct {
 		InjectedFile
-		Modified bool
-		GoLang   context.GoLangVersion
+		Modified  bool
+		GoLang    context.GoLangVersion
+		tree      *dst.File
+		decorator *decorator.Decorator
+		err       error
 	}
 )
 
@@ -131,56 +134,82 @@ func (i *Injector) InjectFiles(ctx gocontext.Context, files []string, aspects []
 		lr.setImporter(typeCheckRes.Importer)
 	}
 
-	var (
-		wg           sync.WaitGroup
-		errs         []error
-		errsMu       sync.Mutex
-		result       = make(map[string]InjectedFile, len(parsedFiles))
-		resultGoLang context.GoLangVersion
-		resultMu     sync.Mutex
-	)
-
-	for _, parsedFile := range parsedFiles {
-		if len(parsedFile.Aspects) == 0 {
-			// No aspect may match anything in this file, so it cannot be modified: it was only parsed
-			// because type-checking needs all of the package's files.
-			continue
+	woven, names := i.weaveFiles(ctx, fset, parsedFiles, typeCheckRes)
+	var wg sync.WaitGroup
+	for idx := range woven {
+		file := &woven[idx]
+		if file.tree != nil {
+			wg.Go(func() { file.err = i.finishFile(ctx, file, names) })
 		}
-
-		wg.Add(1)
-		go func(parsedFile parse.File) {
-			defer wg.Done()
-
-			decorator := decorator.NewDecoratorWithImports(fset, i.ImportPath, gotypes.New(typeCheckRes.Uses))
-			dstFile, err := decorator.DecorateFile(parsedFile.AstFile)
-			if err != nil {
-				errsMu.Lock()
-				defer errsMu.Unlock()
-				errs = append(errs, err)
-				return
-			}
-
-			res, err := i.injectFile(ctx, parsedFile, decorator, dstFile, typeCheckRes)
-			if err != nil {
-				errsMu.Lock()
-				defer errsMu.Unlock()
-				errs = append(errs, err)
-				return
-			}
-
-			if !res.Modified {
-				return
-			}
-
-			resultMu.Lock()
-			defer resultMu.Unlock()
-			result[parsedFile.Name] = res.InjectedFile
-			resultGoLang.SetAtLeast(res.GoLang)
-		}(parsedFile)
 	}
 	wg.Wait()
 
-	return result, resultGoLang, errors.Join(errs...)
+	modified := make(map[string]InjectedFile)
+	var goLang context.GoLangVersion
+	var errs []error
+	for idx, file := range woven {
+		if file.err != nil {
+			errs = append(errs, file.err)
+		} else if file.Modified {
+			modified[parsedFiles[idx].Name] = file.InjectedFile
+			goLang.SetAtLeast(file.GoLang)
+		}
+	}
+	return modified, goLang, errors.Join(errs...)
+}
+
+func (i *Injector) weaveFiles(ctx gocontext.Context, fset *token.FileSet, files []parse.File, checked typeCheckResult) ([]wovenFile, typed.PackageNames) {
+	woven := make([]wovenFile, len(files))
+	var wg sync.WaitGroup
+	for idx, file := range files {
+		if len(file.Aspects) == 0 {
+			continue
+		}
+		wg.Go(func() {
+			dec := decorator.NewDecoratorWithImports(fset, i.ImportPath, gotypes.New(checked.Uses))
+			tree, err := dec.DecorateFile(file.AstFile)
+			if err != nil {
+				woven[idx].err = err
+				return
+			}
+			woven[idx], err = i.applyAspects(ctx, parameters{
+				Decorator: dec,
+				File:      tree,
+				TypeInfo:  checked.Info,
+				Importer:  checked.Importer,
+				Aspects:   file.Aspects,
+			})
+			if err != nil {
+				woven[idx].err = fmt.Errorf("%q: %w", file.Name, err)
+			}
+		})
+	}
+	wg.Wait()
+
+	names := make(typed.PackageNames)
+	for _, file := range woven {
+		if file.tree != nil {
+			names.AddDeclarations(file.tree.Decls)
+		}
+	}
+	return woven, names
+}
+
+func (i *Injector) finishFile(ctx gocontext.Context, file *wovenFile, names typed.PackageNames) error {
+	if file.tree == nil {
+		return nil
+	}
+	if file.References.AddSyntheticImports(file.tree, names) {
+		file.Modified = true
+	}
+	if file.Modified {
+		filename, err := i.writeModifiedFile(ctx, file.Filename, file.decorator, file.tree)
+		if err != nil {
+			return err
+		}
+		file.Filename = filename
+	}
+	return nil
 }
 
 func (i *Injector) validate() error {
@@ -201,38 +230,12 @@ func (i *Injector) validate() error {
 	return err
 }
 
-// injectFile injects code in the specified file. This method can be called concurrently by multiple goroutines,
-// as is guarded by a sync.Mutex.
-func (i *Injector) injectFile(ctx gocontext.Context, parsedFile parse.File, decorator *decorator.Decorator, file *dst.File, typeCheckRes typeCheckResult) (result, error) {
+func (i *Injector) applyAspects(ctx gocontext.Context, params parameters) (wovenFile, error) {
 	span, ctx := tracer.StartSpanFromContext(ctx, "Injector.injectFile",
-		tracer.ResourceName(decorator.Filenames[file]),
+		tracer.ResourceName(params.Decorator.Filenames[params.File]),
 	)
 	defer span.Finish()
 
-	result, err := i.applyAspects(ctx, parameters{
-		Decorator: decorator,
-		File:      file,
-		TypeInfo:  typeCheckRes.Info,
-		Importer:  typeCheckRes.Importer,
-		Aspects:   parsedFile.Aspects,
-	})
-	if err != nil {
-		return result, fmt.Errorf("%q: %w", result.Filename, err)
-	}
-
-	if result.Modified {
-		span.SetTag("modified", true)
-
-		result.Filename, err = i.writeModifiedFile(ctx, parsedFile.Name, decorator, file)
-		if err != nil {
-			return result, err
-		}
-	}
-
-	return result, nil
-}
-
-func (i *Injector) applyAspects(ctx gocontext.Context, params parameters) (result, error) {
 	var (
 		chain      *context.NodeChain
 		modified   bool
@@ -285,23 +288,24 @@ func (i *Injector) applyAspects(ctx gocontext.Context, params parameters) (resul
 
 	dstutil.Apply(params.File, pre, post)
 	if err != nil {
-		return result{}, err
+		return wovenFile{}, err
 	}
 
-	// We only inject synthetic imports here because it may offset declarations by one position in
-	// case a new import declaration is necessary, which causes dstutil.Apply to re-traverse the
-	// current declaration.
-	if references.AddSyntheticImports(params.File) {
-		modified = true
+	if !modified && !references.HasImportRequests() {
+		return wovenFile{}, nil
 	}
-
-	return result{
+	if modified {
+		span.SetTag("modified", true)
+	}
+	return wovenFile{
 		InjectedFile: InjectedFile{
 			References: references,
 			Filename:   params.Decorator.Filenames[params.File],
 		},
-		Modified: modified,
-		GoLang:   minGoLang,
+		tree:      params.File,
+		decorator: params.Decorator,
+		Modified:  modified,
+		GoLang:    minGoLang,
 	}, nil
 }
 

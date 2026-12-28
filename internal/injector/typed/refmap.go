@@ -100,9 +100,14 @@ func (r *ReferenceMap) AddLink(file *dst.File, path string) bool {
 	return r.add(path, RelocationTarget)
 }
 
+func (r *ReferenceMap) HasImportRequests() bool {
+	return len(r.requests) > 0
+}
+
 // AddSyntheticImports finalizes the import plan of the file: it decides, for every import path
 // the advice requested, the single name the file will use for that path, and updates the
-// file's import statements accordingly. It is not safe to call during an AST
+// file's import statements accordingly. names contains the declarations from the woven files
+// of the package, or is nil when planning a single file. It is not safe to call during an AST
 // traversal by dstutil.Apply, as this may offset the declaration list by 1 in case a new import
 // declaration needs to be added; call it after dstutil.Apply has returned.
 //
@@ -111,11 +116,11 @@ func (r *ReferenceMap) AddLink(file *dst.File, path string) bool {
 // file's own name is reused when it is safe everywhere; otherwise one generated alias is
 // allocated for the whole file, with a deterministic numeric suffix whenever the base name is
 // taken.
-func (r *ReferenceMap) AddSyntheticImports(file *dst.File) bool {
+func (r *ReferenceMap) AddSyntheticImports(file *dst.File, names PackageNames) bool {
 	// Plan the paths that advice requested. An import the advice never requests stays
 	// untouched, even when a reference to it is shadowed: planning it would rewrite the
 	// file's own import without the advice asking for it.
-	if len(r.requests) == 0 {
+	if !r.HasImportRequests() {
 		return false
 	}
 
@@ -128,7 +133,7 @@ func (r *ReferenceMap) AddSyntheticImports(file *dst.File) bool {
 		return true
 	})
 
-	scopes := newDstScopes(file)
+	scopes := newDstScopes(file, names)
 	facts := r.fileFacts(file)
 
 	var changed bool
@@ -383,15 +388,7 @@ func (r *ReferenceMap) fileFacts(file *dst.File) *fileFacts {
 						dotAdded[pkg.Path()] = true
 					}
 				}
-				// Package-level names from every file of the package. This covers declarations
-				// that existed before injection; declarations injected into this very file are
-				// covered by the same-file analysis in dstScopes.
-				//
-				// Known limitation (DataDog/orchestrion#950): declarations injected into
-				// ANOTHER file of the same package are not visible here. Files are woven
-				// concurrently, so by the time this file's alias is selected, a sibling file
-				// may not have been woven yet. A package-level name injected into a sibling
-				// file can therefore collide with the alias chosen for this file.
+				// Include original declarations from files skipped by the weaver.
 				if pkgScope := fileScope.Parent(); pkgScope != nil {
 					for _, name := range pkgScope.Names() {
 						facts.packageNames[name] = true

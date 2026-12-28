@@ -1,0 +1,16 @@
+//line input.go:1:1
+package test
+
+import (
+//line input.go:3
+  "os"
+
+//line <generated>:1
+  __orchestrion_strings1 "strings"
+)
+
+//line input.go:5
+func home() string {
+//line input.go:5
+  return /*line <generated>:1*/ __orchestrion_strings1.ToUpper( /*line input.go:5*/ os.Getenv("HOME")) /*line input.go:4*/
+}

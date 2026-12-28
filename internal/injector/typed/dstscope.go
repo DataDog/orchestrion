@@ -24,11 +24,11 @@ import (
 // never shadow an import name.
 type dstScopes struct {
 	parents       map[dst.Node]dst.Node
-	declaredNames map[string]bool // package-level names of this file, including injected ones
+	declaredNames PackageNames
 	indexes       map[dst.Node]*stmtIndex
 }
 
-func newDstScopes(file *dst.File) *dstScopes {
+func newDstScopes(file *dst.File, names PackageNames) *dstScopes {
 	parents := make(map[dst.Node]dst.Node)
 	dstutil.Apply(file, func(csor *dstutil.Cursor) bool {
 		if csor.Node() != nil && csor.Parent() != nil {
@@ -37,29 +37,38 @@ func newDstScopes(file *dst.File) *dstScopes {
 		return true
 	}, nil)
 
-	s := &dstScopes{parents: parents, declaredNames: make(map[string]bool), indexes: make(map[dst.Node]*stmtIndex)}
-	for _, decl := range file.Decls {
+	if names == nil {
+		names = make(PackageNames)
+		names.AddDeclarations(file.Decls)
+	}
+	return &dstScopes{parents: parents, declaredNames: names, indexes: make(map[dst.Node]*stmtIndex)}
+}
+
+// PackageNames contains names declared at package scope after weaving.
+type PackageNames map[string]bool
+
+func (names PackageNames) AddDeclarations(decls []dst.Decl) {
+	for _, decl := range decls {
 		switch decl := decl.(type) {
 		case *dst.FuncDecl:
 			// Method names occupy the method namespace of their type; only the function name
 			// itself is a package-level identifier.
 			if decl.Recv == nil && decl.Name.Name != "init" {
-				s.declaredNames[decl.Name.Name] = true
+				names[decl.Name.Name] = true
 			}
 		case *dst.GenDecl:
 			for _, spec := range decl.Specs {
 				switch spec := spec.(type) {
 				case *dst.ValueSpec:
 					for _, name := range spec.Names {
-						s.declaredNames[name.Name] = true
+						names[name.Name] = true
 					}
 				case *dst.TypeSpec:
-					s.declaredNames[spec.Name.Name] = true
+					names[spec.Name.Name] = true
 				}
 			}
 		}
 	}
-	return s
 }
 
 // implicitConstShadows checks names in scope when later specs repeat the RHS at i.

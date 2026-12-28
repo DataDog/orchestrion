@@ -1,0 +1,7 @@
+//line other.go:1:1
+package test
+
+func other() {}
+
+//line <generated>:1
+var __orchestrion_strings int

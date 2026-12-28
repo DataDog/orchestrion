@@ -72,7 +72,7 @@ func benchPipeline(b *testing.B, input string, inj *Injector, aspects []*aspect.
 	dec := decorator.NewDecoratorWithImports(fset, inj.ImportPath, gotypes.New(checked.Uses))
 	dstFile, err := dec.DecorateFile(files[0].AstFile)
 	require.NoError(b, err)
-	_, err = inj.applyAspects(ctx, parameters{
+	res, err := inj.applyAspects(ctx, parameters{
 		Decorator: dec,
 		File:      dstFile,
 		TypeInfo:  checked.Info,
@@ -80,6 +80,7 @@ func benchPipeline(b *testing.B, input string, inj *Injector, aspects []*aspect.
 		Aspects:   files[0].Aspects,
 	})
 	require.NoError(b, err)
+	res.References.AddSyntheticImports(dstFile, nil)
 	return dec, dstFile
 }
 

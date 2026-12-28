@@ -313,7 +313,7 @@ func runScenario(t *testing.T, s scenario) ([]fileEnv, map[int]*ReferenceMap) {
 	}
 
 	for _, idx := range slices.Sorted(maps.Keys(refMaps)) {
-		refMaps[idx].AddSyntheticImports(envs[idx].file)
+		refMaps[idx].AddSyntheticImports(envs[idx].file, nil)
 	}
 
 	expectedRefs := make(map[int]map[string]ReferenceKind)
@@ -1399,7 +1399,7 @@ func use() { str.ToLower("") }`,
 			})
 			rm := NewReferenceMap(env.nodeMap, env.scopes)
 			require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, path, path))
-			require.Equal(t, tc.shadowed, rm.AddSyntheticImports(env.file))
+			require.Equal(t, tc.shadowed, rm.AddSyntheticImports(env.file, nil))
 			alias := "str"
 			if tc.shadowed {
 				alias = "__orchestrion_" + path
@@ -1416,7 +1416,7 @@ func use() { strings.ToLower("") }
 `)})[0]
 	rm := NewReferenceMap(nil, nil)
 	require.False(t, rm.AddImport(env.file, []dst.Node{env.file}, "strings", "_"))
-	require.False(t, rm.AddSyntheticImports(env.file))
+	require.False(t, rm.AddSyntheticImports(env.file, nil))
 	env.requireSpec(t, "strings", "")
 	require.Empty(t, rm.Map())
 }
@@ -1454,7 +1454,7 @@ func use() {
 			env := decoratePackage(t, []srcFile{src(tc.code)})[0]
 			rm := NewReferenceMap(env.nodeMap, env.scopes)
 			require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "os", "os"))
-			require.False(t, rm.AddSyntheticImports(env.file))
+			require.False(t, rm.AddSyntheticImports(env.file, nil))
 			env.requireSpec(t, "os", tc.alias)
 		})
 	}
@@ -1477,7 +1477,7 @@ func TestImportAliasPlanningImplicitConstRHS(t *testing.T) {
 			})
 			rm := NewReferenceMap(env.nodeMap, env.scopes)
 			require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "time", "time"))
-			require.True(t, rm.AddSyntheticImports(env.file))
+			require.True(t, rm.AddSyntheticImports(env.file, nil))
 			env.requireSpec(t, "time", "__orchestrion_time1")
 		})
 	}
@@ -1490,7 +1490,7 @@ func TestImportAliasPlanningInjectedPackageNameWithoutReferences(t *testing.T) {
 	}})
 	rm := NewReferenceMap(env.nodeMap, env.scopes)
 	require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "time", "time"))
-	require.True(t, rm.AddSyntheticImports(env.file))
+	require.True(t, rm.AddSyntheticImports(env.file, nil))
 	env.requireSpec(t, "time", "__orchestrion_time1")
 }
 
@@ -1502,9 +1502,9 @@ var _ unsafe.Pointer
 	env.file.Decls = env.file.Decls[:1]
 	rm := NewReferenceMap(env.nodeMap, env.scopes)
 	require.False(t, rm.AddImport(env.file, []dst.Node{env.file}, "unsafe", "_"))
-	require.True(t, rm.AddSyntheticImports(env.file))
+	require.True(t, rm.AddSyntheticImports(env.file, nil))
 	env.requireSpec(t, "unsafe", "_")
-	require.False(t, rm.AddSyntheticImports(env.file))
+	require.False(t, rm.AddSyntheticImports(env.file, nil))
 }
 
 func TestImportAliasPlanningDotImportInjectedDeclaration(t *testing.T) {
@@ -1518,7 +1518,7 @@ func upper(s string) string { return ToUpper(s) }
 	}})
 	rm := NewReferenceMap(env.nodeMap, env.scopes)
 	require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "strings", "strings"))
-	require.True(t, rm.AddSyntheticImports(env.file))
+	require.True(t, rm.AddSyntheticImports(env.file, nil))
 	env.requireSpec(t, "strings", "__orchestrion_strings")
 }
 
@@ -1536,7 +1536,7 @@ func upper(s string) string { return A.ToUpper(s) }
 	}})
 	rm := NewReferenceMap(env.nodeMap, env.scopes)
 	require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "strings", "strings"))
-	require.True(t, rm.AddSyntheticImports(env.file))
+	require.True(t, rm.AddSyntheticImports(env.file, nil))
 	env.requireSpec(t, "strings", "__orchestrion_strings", "A")
 }
 
@@ -1544,8 +1544,8 @@ func TestImportAliasPlanningRepeatedFinalization(t *testing.T) {
 	env := decoratePackage(t, []srcFile{src("package test")})[0]
 	rm := NewReferenceMap(env.nodeMap, env.scopes)
 	require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "time", "time"))
-	require.True(t, rm.AddSyntheticImports(env.file))
-	require.False(t, rm.AddSyntheticImports(env.file))
+	require.True(t, rm.AddSyntheticImports(env.file, nil))
+	require.False(t, rm.AddSyntheticImports(env.file, nil))
 	require.Equal(t, ImportStatement, rm.Map()["time"])
 }
 
@@ -1555,7 +1555,7 @@ func TestImportAliasPlanningSanitizesRequest(t *testing.T) {
 			env := decoratePackage(t, []srcFile{src("package test")})[0]
 			rm := NewReferenceMap(env.nodeMap, env.scopes)
 			require.True(t, rm.AddImport(env.file, []dst.Node{env.file}, "with-dash", base))
-			require.True(t, rm.AddSyntheticImports(env.file))
+			require.True(t, rm.AddSyntheticImports(env.file, nil))
 			env.requireSpec(t, "with-dash", "__orchestrion_with_dash")
 		})
 	}
