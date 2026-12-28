@@ -6,6 +6,7 @@
 package injector_test
 
 import (
+	"bytes"
 	gocontext "context"
 	"fmt"
 	"go/ast"
@@ -358,12 +359,54 @@ func setupInjector(t *testing.T, src string, importPath string) (injector.Inject
 func runGo(t *testing.T, dir string, args ...string) {
 	t.Helper()
 
-	cmd := exec.Command("go", args...)
-	cmd.Dir = dir
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	require.NoError(t, cmd.Run(), "failed running go %s", strings.Join(args, " "))
+	require.NoError(t, runGoRetry(t, dir, args...), "failed running go %s", strings.Join(args, " "))
+}
+
+// runGoRetry runs `go args...` in dir and retries transient module download
+// failures. Fixture modules have no go.sum of their own, so the go command
+// asks sum.golang.org and the module proxy for checksums and archives.
+func runGoRetry(t *testing.T, dir string, args ...string) error {
+	t.Helper()
+
+	const attempts = 3
+	var err error
+	for attempt := range attempts {
+		var stderr bytes.Buffer
+		cmd := exec.Command("go", args...)
+		cmd.Dir = dir
+		cmd.Stdin = os.Stdin
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
+		err = cmd.Run()
+		if err == nil || !transientModuleError(stderr.String()) {
+			return err
+		}
+		t.Logf("go %s attempt %d failed with a transient network error, retrying", strings.Join(args, " "), attempt+1)
+	}
+	return err
+}
+
+// transientModuleError reports whether the go command output describes a
+// temporary failure while downloading a module or verifying its checksum.
+func transientModuleError(output string) bool {
+	for _, s := range []string{
+		"TLS handshake timeout",
+		"i/o timeout",
+		"Client.Timeout",
+		"timeout awaiting response headers",
+		"connection reset by peer",
+		"connection refused",
+		"temporary failure",
+		"server misbehaving",
+		"unexpected EOF",
+		"502 Bad Gateway",
+		"503 Service Unavailable",
+	} {
+		if strings.Contains(output, s) {
+			return true
+		}
+	}
+	return false
 }
 
 // writeLocalModule creates a local module at dir with the given module path and files.
