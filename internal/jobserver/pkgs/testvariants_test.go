@@ -168,40 +168,57 @@ func TestCollectCoverageVariantClosure(t *testing.T) {
 	assert.NotContains(t, resp, unrelated.PkgPath)
 }
 
-func TestCollectAllTestVariantsRequiresExports(t *testing.T) {
+func TestCollectTestVariantClosureRequiresExports(t *testing.T) {
 	const forTest = "example.com/subject"
-	pkgs := []*packages.Package{
-		{ID: forTest, PkgPath: forTest, ForTest: forTest, ExportFile: "/subject.a"},
-		{ID: "example.com/root", PkgPath: "example.com/root", ExportFile: "/root.a"},
-		{
-			ID:      "example.com/middle [example.com/subject.test]",
-			PkgPath: "example.com/middle",
-			ForTest: forTest,
+	root := &packages.Package{
+		ID:         "example.com/root [example.com/subject.test]",
+		PkgPath:    "example.com/root",
+		ForTest:    forTest,
+		ExportFile: "/root.a",
+		Imports: map[string]*packages.Package{
+			"example.com/middle": {
+				ID:      "example.com/middle [example.com/subject.test]",
+				PkgPath: "example.com/middle",
+				ForTest: forTest,
+			},
 		},
 	}
-	err := collectAllTestVariants(make(ResolveResponse), pkgs, forTest)
+	err := collectTestVariantClosure(make(ResolveResponse), root, forTest, make(map[string]bool))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "example.com/middle")
 }
 
-func TestCollectAllTestVariantsIncludesImporters(t *testing.T) {
+func TestCollectSyntheticImporters(t *testing.T) {
 	const forTest = "example.com/subject"
+	closure := ResolveResponse{
+		"example.com/linkdep": {ExportFile: "/linkdep.a", ForTest: forTest},
+	}
 	pkgs := []*packages.Package{
 		// The package under test stays authoritative and is never replaced.
 		{ID: forTest + " [" + forTest + ".test]", PkgPath: forTest, ForTest: forTest, ExportFile: "/subject.a"},
-		// Ordinary packages are not part of the test-variant closure.
+		// Ordinary packages are not part of the test-variant universe.
 		{ID: "example.com/ordinary", PkgPath: "example.com/ordinary", ExportFile: "/ordinary.a"},
+		// Already part of the synthetic dependency's closure.
+		{ID: "example.com/linkdep", PkgPath: "example.com/linkdep", ForTest: forTest, ExportFile: "/linkdep.a"},
 		// The external test package imports the synthetic dependency and must be
 		// replaced together with it.
 		{ID: forTest + "_test [" + forTest + ".test]", PkgPath: forTest + "_test", ForTest: forTest, ExportFile: "/external.a"},
-		{ID: "example.com/linkdep", PkgPath: "example.com/linkdep", ForTest: forTest, ExportFile: "/linkdep.a"},
 	}
-	resp := make(ResolveResponse)
-	require.NoError(t, collectAllTestVariants(resp, pkgs, forTest))
-	assert.Equal(t, map[string]ResolvedArchive{
-		forTest + "_test":     {ExportFile: "/external.a", ForTest: forTest},
+	require.NoError(t, collectSyntheticImporters(closure, pkgs, forTest))
+	assert.Equal(t, ResolveResponse{
 		"example.com/linkdep": {ExportFile: "/linkdep.a", ForTest: forTest},
-	}, map[string]ResolvedArchive(resp))
+		forTest + "_test":     {ExportFile: "/external.a", ForTest: forTest, Importer: true},
+	}, closure)
+}
+
+func TestCollectSyntheticImportersRequiresExports(t *testing.T) {
+	const forTest = "example.com/subject"
+	pkgs := []*packages.Package{
+		{ID: forTest + "_test [" + forTest + ".test]", PkgPath: forTest + "_test", ForTest: forTest},
+	}
+	err := collectSyntheticImporters(make(ResolveResponse), pkgs, forTest)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), forTest+"_test")
 }
 
 func TestTestVariantOverlay(t *testing.T) {

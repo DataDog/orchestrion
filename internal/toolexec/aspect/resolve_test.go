@@ -64,6 +64,32 @@ func TestRejectSatisfiedSyntheticDependency(t *testing.T) {
 	require.NoError(t, rejectSatisfiedSyntheticDependency(target, target, target, linkdeps.RelocationDependency, variant))
 }
 
+func TestSelectImporters(t *testing.T) {
+	const target = "example.com/subject"
+	const externalTest = target + "_test"
+	importer := pkgs.ResolveResponse{
+		externalTest: {ExportFile: "/external.a", ForTest: target, Importer: true},
+	}
+
+	roots := make(map[string]string)
+	require.NoError(t, selectImporters(importer, "example.com/one", target, roots))
+	assert.Equal(t, map[string]string{externalTest: "example.com/one"}, roots)
+
+	// The same dependency resolving again is not a conflict.
+	require.NoError(t, selectImporters(importer, "example.com/one", target, roots))
+
+	// A second dependency would select its own overlay of the same importer.
+	err := selectImporters(importer, "example.com/two", target, roots)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "example.com/one")
+	assert.Contains(t, err.Error(), "example.com/two")
+
+	// Archives that are not importers do not conflict.
+	require.NoError(t, selectImporters(pkgs.ResolveResponse{
+		"example.com/other": {ExportFile: "/other.a", ForTest: target},
+	}, "example.com/three", target, roots))
+}
+
 func TestImporterRebuilt(t *testing.T) {
 	const target = "example.com/subject"
 	const externalTest = target + "_test"

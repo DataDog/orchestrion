@@ -82,6 +82,7 @@ func (w Weaver) OnLink(ctx context.Context, cmd *proxy.LinkCommand) (err error) 
 	}
 	sort.Slice(queue, less)
 	processed := make(map[archiveWork]bool)
+	importerRoots := make(map[string]string)
 	resolveTestTargetProvenance := newTestTargetProvenanceResolver(ctx, testVariantFor, cmd.WorkDir)
 	for len(queue) > 0 {
 		item := queue[0]
@@ -123,9 +124,12 @@ func (w Weaver) OnLink(ctx context.Context, cmd *proxy.LinkCommand) (err error) 
 			}
 
 			log.Trace().Str("import-path", depPath).Msg("Resolving " + linkdeps.Filename + " dependency")
-			deps, err := resolvePackageFilesForTest(ctx, depPath, testVariantFor, cmd.WorkDir)
+			deps, err := resolveSyntheticDependency(ctx, depPath, kind, testVariantFor, cmd.WorkDir)
 			if err != nil {
 				return fmt.Errorf("resolving %q: %w", depPath, err)
+			}
+			if err := selectImporters(deps, depPath, testVariantFor, importerRoots); err != nil {
+				return err
 			}
 			requiresRebuild := kind == linkdeps.ImportDependency
 			if !importerRebuilt(item.importPath, item.archive, testVariantFor, variantArchives, deps) {

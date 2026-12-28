@@ -112,6 +112,7 @@ func (w Weaver) OnCompileMain(ctx context.Context, cmd *proxy.CompileCommand) (e
 	pending := make(map[string]pendingLinkDep, len(stack))
 	processed := make(map[string]pkgs.ResolvedArchive)
 	paths := make([]string, 0, len(stack))
+	importerRoots := make(map[string]string)
 	for _, dep := range stack {
 		newDeps = append(newDeps, dep.path)
 		pending[dep.path] = dep
@@ -125,9 +126,12 @@ func (w Weaver) OnCompileMain(ctx context.Context, cmd *proxy.CompileCommand) (e
 		item := pending[path]
 		delete(pending, path)
 
-		deps, err := resolvePackageFilesForTest(ctx, item.path, testVariantFor, cmd.WorkDir)
+		deps, err := resolveSyntheticDependency(ctx, item.path, item.kind, testVariantFor, cmd.WorkDir)
 		if err != nil {
 			return fmt.Errorf("resolving %q: %w", item.path, err)
+		}
+		if err := selectImporters(deps, item.path, testVariantFor, importerRoots); err != nil {
+			return err
 		}
 		requiresReverse, err := resolvedClosureImportsTarget(ctx, deps, testVariantFor)
 		if err != nil {
@@ -274,6 +278,41 @@ func writeMainImportConfig(log zerolog.Logger, reg *importcfg.ImportConfig, file
 	log.Trace().Str("path", filename).Msg("Writing updated file")
 	if err := reg.WriteFile(filename); err != nil {
 		return fmt.Errorf("writing updated %q: %w", filename, err)
+	}
+	return nil
+}
+
+// resolveSyntheticDependency resolves a synthetic dependency for the tests of the
+// package under test. Synthetic imports also ask for the packages that import the
+// dependency, because their archives reference the test variants.
+func resolveSyntheticDependency(ctx context.Context, importPath string, kind linkdeps.DependencyKind, testVariantFor string, workDir string) (pkgs.ResolveResponse, error) {
+	if testVariantFor != "" && kind == linkdeps.ImportDependency {
+		return resolvePackageFilesForTestImporters(ctx, importPath, testVariantFor, workDir)
+	}
+	return resolvePackageFilesForTest(ctx, importPath, testVariantFor, workDir)
+}
+
+// selectImporters records the synthetic dependency that selected each importer archive.
+// Each synthetic dependency is built with an overlay of its own, so the importer archives
+// it returns are only consistent with the archives from that same resolution. Two
+// dependencies that both need a rebuilt importer would mix two builds, which the linker
+// rejects with a fingerprint mismatch, so reject that case here instead.
+func selectImporters(archives pkgs.ResolveResponse, root string, testVariantFor string, roots map[string]string) error {
+	if testVariantFor == "" {
+		return nil
+	}
+	for path, archive := range archives {
+		if !archive.Importer {
+			continue
+		}
+		selected, found := roots[path]
+		if !found {
+			roots[path] = root
+			continue
+		}
+		if selected != root {
+			return fmt.Errorf("synthetic dependencies %q and %q both import %q; only one synthetic dependency may import the package under test, because each one is built with its own test variant overlay", root, selected, testVariantFor)
+		}
 	}
 	return nil
 }

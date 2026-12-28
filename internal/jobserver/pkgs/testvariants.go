@@ -140,8 +140,13 @@ func mergeTestVariant(
 	if variant == nil || variant.ExportFile == "" {
 		return nil, fmt.Errorf("Go did not produce a test variant for synthetic dependency %q of %q", req.Pattern, req.TestVariantFor)
 	}
-	if err := collectAllTestVariants(resp, all, req.TestVariantFor); err != nil {
+	if err := collectTestVariantClosure(resp, variant, req.TestVariantFor, make(map[string]bool)); err != nil {
 		return nil, err
+	}
+	if req.IncludeSyntheticImporters {
+		if err := collectSyntheticImporters(resp, all, req.TestVariantFor); err != nil {
+			return nil, err
+		}
 	}
 	delete(resp, req.TestVariantFor)
 	return resp, nil
@@ -411,20 +416,44 @@ func collectCoverageVariantClosure(resp ResolveResponse, pkg *packages.Package, 
 	return nil
 }
 
-// collectAllTestVariants records every package the nested build compiled for the
-// tests of the package under test, except for the package under test itself. This
-// includes importers of the synthetic dependency, such as the external test package
-// of the package under test. Their archives also reference the test-variant archives,
-// so they must be replaced together with the synthetic dependency.
-func collectAllTestVariants(resp ResolveResponse, pkgs []*packages.Package, forTest string) error {
+func collectTestVariantClosure(resp ResolveResponse, pkg *packages.Package, forTest string, visited map[string]bool) error {
+	if pkg == nil || visited[pkg.ID] {
+		return nil
+	}
+	visited[pkg.ID] = true
+	if pkg.ForTest != forTest {
+		return nil
+	}
+	if pkg.PkgPath != "" && pkg.PkgPath != "unsafe" {
+		if pkg.ExportFile == "" {
+			return fmt.Errorf("Go did not produce an export archive for test variant %q (%s) of %q", pkg.PkgPath, pkg.ID, forTest)
+		}
+		resp[pkg.PkgPath] = ResolvedArchive{ExportFile: pkg.ExportFile, ForTest: forTest}
+	}
+	for _, imported := range pkg.Imports {
+		if err := collectTestVariantClosure(resp, imported, forTest, visited); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// collectSyntheticImporters adds the packages the nested build compiled for the tests
+// of the package under test that the synthetic dependency does not reach itself. They
+// import it, so their archives reference the test-variant archives and must be replaced
+// together with it.
+func collectSyntheticImporters(resp ResolveResponse, pkgs []*packages.Package, forTest string) error {
 	for _, pkg := range pkgs {
 		if pkg.ForTest != forTest || pkg.PkgPath == "" || pkg.PkgPath == "unsafe" || pkg.PkgPath == forTest {
+			continue
+		}
+		if _, found := resp[pkg.PkgPath]; found {
 			continue
 		}
 		if pkg.ExportFile == "" {
 			return fmt.Errorf("Go did not produce an export archive for test variant %q (%s) of %q", pkg.PkgPath, pkg.ID, forTest)
 		}
-		resp[pkg.PkgPath] = ResolvedArchive{ExportFile: pkg.ExportFile, ForTest: forTest}
+		resp[pkg.PkgPath] = ResolvedArchive{ExportFile: pkg.ExportFile, ForTest: forTest, Importer: true}
 	}
 	return nil
 }

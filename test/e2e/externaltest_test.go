@@ -21,9 +21,46 @@ import (
 )
 
 // testBudget is how long the instrumented test build is given to complete. The
-// fixture is tiny and depends on no tracer integration, but `-toolexec` builds
+// fixtures are tiny and depend on no tracer integration, but `-toolexec` builds
 // re-compile the standard library, so a cold build cache still needs minutes.
 const testBudget = 4 * time.Minute
+
+// runGoTest runs `orchestrion go test ./...` on a copied fixture and returns its
+// output. The fixture provides its own `orchestrion.tool.go`, and needs no tracer
+// integration at all: skip automatic pinning so that the build neither reaches out
+// to the network nor builds anything it does not need.
+func runGoTest(t *testing.T, fixture string) (string, error) {
+	t.Helper()
+
+	orchestrionBin := e2e.FindOrchestrionBinary(t)
+	t.Logf("Using orchestrion binary: %s", orchestrionBin)
+
+	workDir := e2e.CreateWorkDir(t, fixture)
+
+	logFile, err := os.Create(filepath.Join(workDir, "test.log"))
+	require.NoError(t, err)
+	defer logFile.Close()
+	log := e2e.Logger(t, logFile)
+
+	ctx, cancel := context.WithTimeout(context.Background(), testBudget)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, orchestrionBin, "go", "test", "./...")
+	cmd.Dir = workDir
+	cmd.Env = append(os.Environ(), "DD_ORCHESTRION_IS_GOMOD_VERSION=true")
+
+	log("Testing %q with a budget of %v...", workDir, testBudget)
+	start := time.Now()
+	output, err := cmd.CombinedOutput()
+	log("Test run returned after %v", time.Since(start))
+
+	testLog := filepath.Join(workDir, "build.log")
+	require.NoError(t, os.WriteFile(testLog, output, 0o600))
+
+	require.NoError(t, ctx.Err(),
+		"`orchestrion go test` made no progress within %v.\nOutput:\n%s", testBudget, output)
+	return string(output), err
+}
 
 // TestExternalTestPackage builds and runs the tests of a package whose external
 // test package calls a function an aspect instruments. The aspect injects a
@@ -40,38 +77,24 @@ func TestExternalTestPackage(t *testing.T) {
 		t.Skip("Skipping e2e external test package test in short mode")
 	}
 
-	orchestrionBin := e2e.FindOrchestrionBinary(t)
-	t.Logf("Using orchestrion binary: %s", orchestrionBin)
-
-	workDir := e2e.CreateWorkDir(t, "testdata/externaltest")
-
-	logFile, err := os.Create(filepath.Join(workDir, "test.log"))
-	require.NoError(t, err)
-	defer logFile.Close()
-	log := e2e.Logger(t, logFile)
-
-	ctx, cancel := context.WithTimeout(context.Background(), testBudget)
-	defer cancel()
-
-	cmd := exec.CommandContext(ctx, orchestrionBin, "go", "test", "./...")
-	cmd.Dir = workDir
-	// The fixture provides its own `orchestrion.tool.go`, and needs no tracer
-	// integration at all: skip automatic pinning so that the reproduction neither
-	// reaches out to the network nor builds anything it does not need.
-	cmd.Env = append(os.Environ(), "DD_ORCHESTRION_IS_GOMOD_VERSION=true")
-
-	log("Testing %q with a budget of %v...", workDir, testBudget)
-	start := time.Now()
-	output, err := cmd.CombinedOutput()
-	log("Test run returned after %v", time.Since(start))
-
-	testLog := filepath.Join(workDir, "build.log")
-	require.NoError(t, os.WriteFile(testLog, output, 0o600))
-
-	require.NoError(t, ctx.Err(),
-		"`orchestrion go test` made no progress within %v.\nOutput:\n%s", testBudget, output)
+	output, err := runGoTest(t, "testdata/externaltest")
 	require.NoError(t, err,
 		"`orchestrion go test` failed on an external test package with a synthetic dependency.\nOutput:\n%s", output)
-	assert.Contains(t, string(output), "ok  \texample.com/externaltest/victim",
+	assert.Contains(t, output, "ok  \texample.com/externaltest/victim",
 		"the instrumented tests of the package under test must run and pass")
+}
+
+// TestExternalTestPackageMultipleImporters checks the error reported when two
+// synthetic dependencies both import the package under test. Each synthetic
+// dependency is built with an overlay of its own, so their rebuilt importer
+// archives are not interchangeable. Mixing them would fail at link time with a
+// fingerprint mismatch, so the build must explain the problem instead.
+func TestExternalTestPackageMultipleImporters(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping e2e external test package test in short mode")
+	}
+
+	output, err := runGoTest(t, "testdata/externalimporterconflict")
+	require.Error(t, err, "two synthetic dependencies that import the package under test can not share one test binary yet")
+	assert.Contains(t, output, "only one synthetic dependency may import the package under test")
 }
