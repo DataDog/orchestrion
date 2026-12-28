@@ -139,7 +139,7 @@ func (i *Injector) InjectFiles(ctx gocontext.Context, files []string, aspects []
 	for idx := range woven {
 		file := &woven[idx]
 		if file.tree != nil {
-			wg.Go(func() { file.err = i.finishFile(ctx, file, names) })
+			wg.Go(func() { file.err = i.finishFile(ctx, parsedFiles[idx].Name, file, names) })
 		}
 	}
 	wg.Wait()
@@ -195,7 +195,7 @@ func (i *Injector) weaveFiles(ctx gocontext.Context, fset *token.FileSet, files 
 	return woven, names
 }
 
-func (i *Injector) finishFile(ctx gocontext.Context, file *wovenFile, names typed.PackageNames) error {
+func (i *Injector) finishFile(ctx gocontext.Context, input string, file *wovenFile, names typed.PackageNames) error {
 	if file.tree == nil {
 		return nil
 	}
@@ -203,7 +203,7 @@ func (i *Injector) finishFile(ctx gocontext.Context, file *wovenFile, names type
 		file.Modified = true
 	}
 	if file.Modified {
-		filename, err := i.writeModifiedFile(ctx, file.Filename, file.decorator, file.tree)
+		filename, err := i.writeModifiedFile(ctx, input, file.decorator, file.tree)
 		if err != nil {
 			return err
 		}

@@ -87,7 +87,7 @@ func AssertFileLineInvariant(t *testing.T, inj Injector, check FileLineCheck) {
 		if parsedFile.Name != check.Input || len(parsedFile.Aspects) == 0 {
 			continue
 		}
-		require.NoError(t, inj.finishFile(ctx, &woven[idx], names))
+		require.NoError(t, inj.finishFile(ctx, parsedFile.Name, &woven[idx], names))
 		assertFileLineInvariant(t, &inj, woven[idx], &lineInvariant{
 			input:     check.Input,
 			fset:      fset,
