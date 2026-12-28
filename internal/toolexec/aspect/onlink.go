@@ -128,8 +128,10 @@ func (w Weaver) OnLink(ctx context.Context, cmd *proxy.LinkCommand) (err error) 
 				return fmt.Errorf("resolving %q: %w", depPath, err)
 			}
 			requiresRebuild := kind == linkdeps.ImportDependency
-			if err := rejectResolvedSyntheticVariantDependency(item.importPath, depPath, testVariantFor, requiresRebuild, deps); err != nil {
-				return err
+			if !importerRebuilt(item.importPath, item.archive, testVariantFor, variantArchives, deps) {
+				if err := rejectResolvedSyntheticVariantDependency(item.importPath, depPath, testVariantFor, requiresRebuild, deps); err != nil {
+					return err
+				}
 			}
 			updates, err := mergeResolvedArchives(&reg, deps, testVariantFor)
 			if err != nil {

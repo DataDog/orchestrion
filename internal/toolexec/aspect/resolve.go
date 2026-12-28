@@ -113,6 +113,25 @@ func newTestTargetProvenanceResolver(ctx context.Context, testVariantFor string,
 	}
 }
 
+// importerRebuilt reports whether the importing archive was built against the
+// archives selected for the tests of the package under test. Such an importer may
+// use test-variant archives for its synthetic dependencies.
+func importerRebuilt(importPath string, archive string, testVariantFor string, variantArchives map[string]string, deps pkgs.ResolveResponse) bool {
+	if testVariantFor == "" {
+		return false
+	}
+	if variantArchives[importPath] == archive {
+		return true
+	}
+	if importPath == testVariantFor+".test" {
+		// The generated test main is compiled with the import configuration that
+		// this package resolved for the test binary.
+		return true
+	}
+	selected, found := deps[importPath]
+	return found && selected.ForTest == testVariantFor
+}
+
 func rejectSatisfiedSyntheticDependency(parent string, dependency string, testVariantFor string, kind linkdeps.DependencyKind, selected pkgs.ResolvedArchive) error {
 	if dependency != testVariantFor || testVariantFor == "" {
 		return nil

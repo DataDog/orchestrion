@@ -1,0 +1,23 @@
+%YAML 1.1
+---
+meta:
+  name: external-test-injection
+  description: |-
+    Injects a dependency on a package that itself depends on the instrumented
+    one. The call site that triggers it sits in the external test package of the
+    instrumented package, which is what the tests of a library do when they use
+    the library's public API.
+
+aspects:
+  - id: victim.Work call
+    join-point:
+      function-call: example.com/externaltest/victim.Work
+    advice:
+      - wrap-expression:
+          imports:
+            tracer: example.com/externaltest/tracer
+          template: |-
+            func() string {
+              tracer.Trace()
+              return {{ . }}
+            }()

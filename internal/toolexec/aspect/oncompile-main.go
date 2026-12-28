@@ -153,7 +153,8 @@ func (w Weaver) OnCompileMain(ctx context.Context, cmd *proxy.CompileCommand) (e
 				processed[path] = archive
 			}
 		}
-		parentRebuilt := reversePackageFiles[item.parent] != "" || processed[item.parent].ForTest == testVariantFor
+		parentRebuilt := reversePackageFiles[item.parent] != "" || processed[item.parent].ForTest == testVariantFor ||
+			importerRebuilt(item.parent, reg.PackageFile[item.parent], testVariantFor, reversePackageFiles, deps)
 		if !parentRebuilt {
 			if err := rejectResolvedSyntheticVariantDependency(item.parent, item.path, testVariantFor, item.kind == linkdeps.ImportDependency, deps); err != nil {
 				return err
