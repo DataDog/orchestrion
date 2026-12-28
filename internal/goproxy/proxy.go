@@ -65,11 +65,6 @@ func BuildCmd(ctx context.Context, goArgs []string, opts ...Option) (_ *exec.Cmd
 		opt(&cfg)
 	}
 
-	goArgs, err := processDashC(ctx, goArgs)
-	if err != nil {
-		return nil, nil, err
-	}
-
 	goBin, err := goenv.GoBinPath()
 	if err != nil {
 		return nil, nil, fmt.Errorf("locating 'go' binary: %w", err)

@@ -710,6 +710,48 @@ func TestExternal(t *testing.T) {
 	run.exec(t, orchestrion, "go", "test", "-a", "-coverprofile="+filepath.Join(run.dir, "coverage.out"), "./subject")
 }
 
+func TestGoChdir(t *testing.T) {
+	t.Setenv("GOWORK", "off")
+	t.Setenv("DD_ORCHESTRION_IS_GOMOD_VERSION", "")
+	run := runner{dir: t.TempDir()}
+	writeFiles(t, run.dir, map[string]string{
+		"service/go.mod": fmt.Sprintf(`module example.com/service
+
+go 1.26.0
+
+require github.com/DataDog/orchestrion v0.0.0
+replace github.com/DataDog/orchestrion => %q
+`, filepath.ToSlash(rootDir)),
+		"service/orchestrion.tool.go": `//go:build tools
+
+package main
+
+import _ "github.com/DataDog/orchestrion"
+`,
+		"service/main.go": `package main
+
+import "github.com/DataDog/orchestrion/runtime/built"
+
+func main() {
+	if !built.WithOrchestrion {
+		panic("missing instrumentation")
+	}
+}
+`,
+	})
+	bin := buildOrchestrion(t)
+	cache := t.TempDir()
+	for _, args := range [][]string{
+		{"go", "-C", "service", "run", "."},
+		{"go", "--C=service", "run", "."},
+		{"go", "run", "-C", "service", "."},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			run.execWithCache(t, cache, bin, args...)
+		})
+	}
+}
+
 func TestBuildFromModuleSubdirectory(t *testing.T) {
 	run := runner{dir: t.TempDir()}
 
