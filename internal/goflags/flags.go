@@ -294,7 +294,7 @@ func ParseCommandFlags(ctx context.Context, wd string, args []string) (CommandFl
 // and removes it from args. The returned working directory is absolute when the
 // flag designates a relative directory.
 func resolveLeadingChdir(wd string, args []string) (effectiveWD string, remaining []string, changed bool, err error) {
-	dir, remaining, changed := leadingChdirFlag(args)
+	dir, remaining, changed := LeadingChdirFlag(args)
 	if !changed {
 		return wd, args, false, nil
 	}
@@ -317,10 +317,10 @@ func resolveLeadingChdir(wd string, args []string) (effectiveWD string, remainin
 	return filepath.Clean(effectiveWD), remaining, true, nil
 }
 
-// leadingChdirFlag returns the directory and remaining arguments when args
+// LeadingChdirFlag returns the directory and remaining arguments when args
 // contains one of the leading -C forms accepted by cmd/go. The flag may precede
 // the command or immediately follow the command (or command-group) token.
-func leadingChdirFlag(args []string) (dir string, remaining []string, found bool) {
+func LeadingChdirFlag(args []string) (dir string, remaining []string, found bool) {
 	indices := [...]int{0, 1, 2}
 	for _, index := range indices {
 		if index >= len(args) || index == 1 && strings.HasPrefix(args[0], "-") {
@@ -1016,7 +1016,7 @@ func parentGoCommandFlags(ctx context.Context, pid int) (flags CommandFlags, err
 	}
 
 	commandArgs := args[1:]
-	if _, remaining, found := leadingChdirFlag(commandArgs); found {
+	if _, remaining, found := LeadingChdirFlag(commandArgs); found {
 		// cmd/go changes its process working directory before doing any other work.
 		// The parent process' cwd already reflects -C, so only remove the original
 		// argv entry here instead of applying it a second time.

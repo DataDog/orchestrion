@@ -7,11 +7,13 @@ package cmd
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"strings"
 
 	"github.com/DataDog/dd-trace-go/v2/ddtrace/tracer"
 	"github.com/DataDog/orchestrion/internal/binpath"
+	"github.com/DataDog/orchestrion/internal/goflags"
 	"github.com/DataDog/orchestrion/internal/goproxy"
 	"github.com/DataDog/orchestrion/internal/pin"
 	"github.com/urfave/cli/v2"
@@ -30,11 +32,19 @@ var (
 			)
 			defer func() { span.Finish(tracer.WithError(err)) }()
 
+			args := clictx.Args().Slice()
+			if dir, remaining, ok := goflags.LeadingChdirFlag(args); ok {
+				if err := os.Chdir(dir); err != nil {
+					return cli.Exit(err, -1)
+				}
+				args = remaining
+			}
+
 			if err := pin.AutoPinOrchestrion(ctx, clictx.App.Writer, clictx.App.ErrWriter); err != nil {
 				return cli.Exit(err, -1)
 			}
 
-			if err := goproxy.Run(ctx, clictx.Args().Slice(), goproxy.WithToolexec(binpath.Orchestrion, "toolexec")); err != nil {
+			if err := goproxy.Run(ctx, args, goproxy.WithToolexec(binpath.Orchestrion, "toolexec")); err != nil {
 				var exitErr *exec.ExitError
 				if errors.As(err, &exitErr) {
 					return cli.Exit(err, exitErr.ExitCode())
