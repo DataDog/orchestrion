@@ -11,6 +11,8 @@ package victim
 // Name is used by the tracer package, so that it depends on this one.
 const Name = "victim"
 
+var Traced bool
+
 func Work() string {
 	return Name
 }

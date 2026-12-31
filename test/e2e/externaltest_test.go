@@ -48,6 +48,9 @@ func runGoTest(t *testing.T, fixture string) (string, error) {
 	cmd := exec.CommandContext(ctx, orchestrionBin, "go", "test", "./...")
 	cmd.Dir = workDir
 	cmd.Env = append(os.Environ(), "DD_ORCHESTRION_IS_GOMOD_VERSION=true")
+	// The deadlocked toolexec processes keep the output pipes open, so stop waiting
+	// for them shortly after the build itself was killed.
+	cmd.WaitDelay = 30 * time.Second
 
 	log("Testing %q with a budget of %v...", workDir, testBudget)
 	start := time.Now()

@@ -69,6 +69,7 @@ func (s *service) resolve(ctx context.Context, req *ResolveRequest) (ResolveResp
 
 		ordinaryReq := *req
 		ordinaryReq.TestVariantFor = ""
+		ordinaryReq.IncludeSyntheticImporters = false
 		ordinaryHash, err := ordinaryReq.hash()
 		if err != nil {
 			return resolvedPackageSet{}, err

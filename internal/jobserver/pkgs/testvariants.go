@@ -144,7 +144,7 @@ func mergeTestVariant(
 		return nil, err
 	}
 	if req.IncludeSyntheticImporters {
-		if err := collectSyntheticImporters(resp, all, req.TestVariantFor); err != nil {
+		if err := collectSyntheticImporters(resp, all, req.Pattern, req.TestVariantFor); err != nil {
 			return nil, err
 		}
 	}
@@ -317,7 +317,7 @@ func internalImportBridge(root *packages.Package, importer string, key [sha256.S
 }
 
 func testVariantOverlay(packageName string, root string) ([]byte, error) {
-	src := fmt.Sprintf("package %s_test\n\nimport (\n\t_ %s\n\t\"testing\"\n)\n\nfunc TestOrchestrionLinkDeps(*testing.T) {}\n", packageName, strconv.Quote(root))
+	src := fmt.Sprintf("//orchestrion:ignore\npackage %s_test\n\nimport (\n\t_ %s\n\t\"testing\"\n)\n\nfunc TestOrchestrionLinkDeps(*testing.T) {}\n", packageName, strconv.Quote(root))
 	formatted, err := format.Source([]byte(src))
 	if err != nil {
 		return nil, fmt.Errorf("formatting test variant overlay: %w", err)
@@ -442,9 +442,17 @@ func collectTestVariantClosure(resp ResolveResponse, pkg *packages.Package, forT
 // of the package under test that the synthetic dependency does not reach itself. They
 // import it, so their archives reference the test-variant archives and must be replaced
 // together with it.
-func collectSyntheticImporters(resp ResolveResponse, pkgs []*packages.Package, forTest string) error {
+func collectSyntheticImporters(resp ResolveResponse, pkgs []*packages.Package, root string, forTest string) error {
 	for _, pkg := range pkgs {
 		if pkg.ForTest != forTest || pkg.PkgPath == "" || pkg.PkgPath == "unsafe" || pkg.PkgPath == forTest {
+			continue
+		}
+		// Require a direct import of the test-variant dependency. Transitive
+		// reachability (for example through an internal import bridge) does not put
+		// the dependency into the package's importcfg during compilation, so an
+		// injected direct import would still compile against the ordinary archive.
+		imported, direct := pkg.Imports[root]
+		if !direct || imported.ForTest != forTest {
 			continue
 		}
 		if _, found := resp[pkg.PkgPath]; found {

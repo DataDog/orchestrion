@@ -200,11 +200,28 @@ func TestCollectSyntheticImporters(t *testing.T) {
 		{ID: "example.com/ordinary", PkgPath: "example.com/ordinary", ExportFile: "/ordinary.a"},
 		// Already part of the synthetic dependency's closure.
 		{ID: "example.com/linkdep", PkgPath: "example.com/linkdep", ForTest: forTest, ExportFile: "/linkdep.a"},
-		// The external test package imports the synthetic dependency and must be
-		// replaced together with it.
-		{ID: forTest + "_test [" + forTest + ".test]", PkgPath: forTest + "_test", ForTest: forTest, ExportFile: "/external.a"},
+		// An unrelated test variant is not an importer of the synthetic dependency.
+		{ID: "example.com/unrelated [" + forTest + ".test]", PkgPath: "example.com/unrelated", ForTest: forTest, ExportFile: "/unrelated-test.a"},
+		// A package that only imports the synthetic dependency transitively (for
+		// example through an internal import bridge) did not receive the dependency
+		// directly in its importcfg and must not be marked as a rebuilt importer.
+		{ID: "example.com/bridged [" + forTest + ".test]", PkgPath: "example.com/bridged", ForTest: forTest, ExportFile: "/bridged.a", Imports: map[string]*packages.Package{
+			"example.com/bridge": {
+				ID:      "example.com/bridge [" + forTest + ".test]",
+				PkgPath: "example.com/bridge",
+				ForTest: forTest,
+				Imports: map[string]*packages.Package{
+					"example.com/linkdep": {ID: "example.com/linkdep [" + forTest + ".test]", PkgPath: "example.com/linkdep", ForTest: forTest},
+				},
+			},
+		}},
+		// The external test package imports the synthetic dependency directly and
+		// must be replaced together with it.
+		{ID: forTest + "_test [" + forTest + ".test]", PkgPath: forTest + "_test", ForTest: forTest, ExportFile: "/external.a", Imports: map[string]*packages.Package{
+			"example.com/linkdep": {ID: "example.com/linkdep [" + forTest + ".test]", PkgPath: "example.com/linkdep", ForTest: forTest},
+		}},
 	}
-	require.NoError(t, collectSyntheticImporters(closure, pkgs, forTest))
+	require.NoError(t, collectSyntheticImporters(closure, pkgs, "example.com/linkdep", forTest))
 	assert.Equal(t, ResolveResponse{
 		"example.com/linkdep": {ExportFile: "/linkdep.a", ForTest: forTest},
 		forTest + "_test":     {ExportFile: "/external.a", ForTest: forTest, Importer: true},
@@ -214,9 +231,11 @@ func TestCollectSyntheticImporters(t *testing.T) {
 func TestCollectSyntheticImportersRequiresExports(t *testing.T) {
 	const forTest = "example.com/subject"
 	pkgs := []*packages.Package{
-		{ID: forTest + "_test [" + forTest + ".test]", PkgPath: forTest + "_test", ForTest: forTest},
+		{ID: forTest + "_test [" + forTest + ".test]", PkgPath: forTest + "_test", ForTest: forTest, Imports: map[string]*packages.Package{
+			"example.com/linkdep": {ID: "example.com/linkdep [" + forTest + ".test]", PkgPath: "example.com/linkdep", ForTest: forTest},
+		}},
 	}
-	err := collectSyntheticImporters(make(ResolveResponse), pkgs, forTest)
+	err := collectSyntheticImporters(make(ResolveResponse), pkgs, "example.com/linkdep", forTest)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), forTest+"_test")
 }
@@ -224,7 +243,7 @@ func TestCollectSyntheticImportersRequiresExports(t *testing.T) {
 func TestTestVariantOverlay(t *testing.T) {
 	source, err := testVariantOverlay("subject", "example.com/linkdep")
 	require.NoError(t, err)
-	assert.Equal(t, "package subject_test\n\nimport (\n\t_ \"example.com/linkdep\"\n\t\"testing\"\n)\n\nfunc TestOrchestrionLinkDeps(*testing.T) {}\n", string(source))
+	assert.Equal(t, "//orchestrion:ignore\npackage subject_test\n\nimport (\n\t_ \"example.com/linkdep\"\n\t\"testing\"\n)\n\nfunc TestOrchestrionLinkDeps(*testing.T) {}\n", string(source))
 }
 
 func TestResolveTestTargetProvenanceComparesFingerprints(t *testing.T) {

@@ -174,6 +174,11 @@ func (w Weaver) OnCompile(ctx context.Context, cmd *proxy.CompileCommand) (resEr
 		return err
 	}
 
+	testMainTarget := ""
+	if isTestMain {
+		testMainTarget = w.packageUnderTest()
+	}
+
 	var regUpdated bool
 	for depImportPath, kind := range references.Map() {
 		if depImportPath == "unsafe" {
@@ -214,6 +219,15 @@ func (w Weaver) OnCompile(ctx context.Context, cmd *proxy.CompileCommand) (resEr
 			for path, archive := range reversePackageFiles {
 				deps[path] = pkgs.ResolvedArchive{ExportFile: archive}
 			}
+		} else if testMainTarget != "" && kind == typed.ImportStatement {
+			// A direct import injected into the generated test main must be resolved
+			// against the package-under-test test variant before the main is compiled.
+			// Otherwise the main compiles against an ordinary archive while linking
+			// later selects a test-variant archive with a different fingerprint.
+			deps, err = resolvePackageFilesForTest(ctx, depImportPath, testMainTarget, cmd.WorkDir)
+			if err != nil {
+				return fmt.Errorf("resolving test-main dependency on %s: %w", depImportPath, err)
+			}
 		} else {
 			deps, err = resolvePackageFiles(ctx, depImportPath, cmd.WorkDir)
 			if err != nil {
@@ -234,7 +248,7 @@ func (w Weaver) OnCompile(ctx context.Context, cmd *proxy.CompileCommand) (resEr
 				}
 			}
 
-			if _, ok := imports.PackageFile[dep]; ok {
+			if current, ok := imports.PackageFile[dep]; ok && (testMainTarget == "" || resolved.ForTest != testMainTarget || dep == testMainTarget || current == archive) {
 				// Already part of natural dependencies, nothing to do...
 				continue
 			}

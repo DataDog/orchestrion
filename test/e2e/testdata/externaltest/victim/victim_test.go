@@ -17,4 +17,7 @@ func TestWork(t *testing.T) {
 	if got := victim.Work(); got != "victim" {
 		t.Fatalf("Work() = %q, want %q", got, "victim")
 	}
+	if !victim.Traced {
+		t.Fatal("injected tracer.Trace did not run")
+	}
 }

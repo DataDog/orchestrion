@@ -12,5 +12,5 @@ import "example.com/externaltest/victim"
 
 // Trace is what the injected wrapper calls.
 func Trace() {
-	_ = victim.Name
+	victim.Traced = true
 }
