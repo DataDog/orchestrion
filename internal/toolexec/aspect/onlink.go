@@ -124,7 +124,7 @@ func (w Weaver) OnLink(ctx context.Context, cmd *proxy.LinkCommand) (err error) 
 			}
 
 			log.Trace().Str("import-path", depPath).Msg("Resolving " + linkdeps.Filename + " dependency")
-			deps, err := resolveSyntheticDependency(ctx, depPath, kind, testVariantFor, cmd.WorkDir)
+			deps, err := resolveSyntheticDependency(ctx, pendingLinkDep{path: depPath, parent: item.importPath, kind: kind}, testVariantFor, cmd.WorkDir)
 			if err != nil {
 				return fmt.Errorf("resolving %q: %w", depPath, err)
 			}

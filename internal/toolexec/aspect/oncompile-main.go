@@ -126,7 +126,7 @@ func (w Weaver) OnCompileMain(ctx context.Context, cmd *proxy.CompileCommand) (e
 		item := pending[path]
 		delete(pending, path)
 
-		deps, err := resolveSyntheticDependency(ctx, item.path, item.kind, testVariantFor, cmd.WorkDir)
+		deps, err := resolveSyntheticDependency(ctx, item, testVariantFor, cmd.WorkDir)
 		if err != nil {
 			return fmt.Errorf("resolving %q: %w", item.path, err)
 		}
@@ -284,12 +284,15 @@ func writeMainImportConfig(log zerolog.Logger, reg *importcfg.ImportConfig, file
 
 // resolveSyntheticDependency resolves a synthetic dependency for the tests of the
 // package under test. Synthetic imports also ask for the packages that import the
-// dependency, because their archives reference the test variants.
-func resolveSyntheticDependency(ctx context.Context, importPath string, kind linkdeps.DependencyKind, testVariantFor string, workDir string) (pkgs.ResolveResponse, error) {
-	if testVariantFor != "" && kind == linkdeps.ImportDependency {
-		return resolvePackageFilesForTestImporters(ctx, importPath, testVariantFor, workDir)
+// dependency, because their archives reference the test variants. The generated
+// test main is compiled against the outer external-test archive unless another
+// package replaces it, so direct imports on the test main do not request
+// synthetic importer replacements.
+func resolveSyntheticDependency(ctx context.Context, dep pendingLinkDep, testVariantFor string, workDir string) (pkgs.ResolveResponse, error) {
+	if testVariantFor != "" && dep.kind == linkdeps.ImportDependency && dep.parent != testVariantFor+testMainSuffix {
+		return resolvePackageFilesForTestImporters(ctx, dep.path, testVariantFor, workDir)
 	}
-	return resolvePackageFilesForTest(ctx, importPath, testVariantFor, workDir)
+	return resolvePackageFilesForTest(ctx, dep.path, testVariantFor, workDir)
 }
 
 // selectImporters records the synthetic dependency that selected each importer archive.
