@@ -1359,7 +1359,7 @@ func measureUnannotatedLayout(t *testing.T, inj Injector, input string, aspects 
 	dstFile, err := dec.DecorateFile(parsedFile.AstFile)
 	require.NoError(t, err)
 
-	_, err = inj.applyAspects(ctx, parameters{
+	res, err := inj.applyAspects(ctx, parameters{
 		Decorator: dec,
 		File:      dstFile,
 		TypeInfo:  checked.Info,
@@ -1367,6 +1367,7 @@ func measureUnannotatedLayout(t *testing.T, inj Injector, input string, aspects 
 		Aspects:   parsedFile.Aspects,
 	})
 	require.NoError(t, err)
+	res.References.AddSyntheticImports(dstFile, nil)
 
 	canonicalizeImports(ctx, dstFile)
 

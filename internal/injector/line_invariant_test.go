@@ -26,7 +26,6 @@ import (
 	injectparse "github.com/DataDog/orchestrion/internal/injector/parse"
 	"github.com/dave/dst"
 	"github.com/dave/dst/decorator"
-	"github.com/dave/dst/decorator/resolver/gotypes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -82,15 +81,17 @@ func AssertFileLineInvariant(t *testing.T, inj Injector, check FileLineCheck) {
 	checked, err := inj.typeCheck(ctx, fset, files)
 	require.NoError(t, err, "failed to type-check input file")
 
-	for _, parsedFile := range files {
+	woven, names := inj.weaveFiles(ctx, fset, files, checked)
+	for idx, parsedFile := range files {
+		require.NoError(t, woven[idx].err)
 		if parsedFile.Name != check.Input || len(parsedFile.Aspects) == 0 {
 			continue
 		}
-		assertFileLineInvariant(t, &inj, &lineInvariant{
+		require.NoError(t, inj.finishFile(ctx, parsedFile.Name, &woven[idx], names))
+		assertFileLineInvariant(t, &inj, woven[idx], &lineInvariant{
 			input:     check.Input,
 			fset:      fset,
 			parsed:    parsedFile,
-			checked:   checked,
 			originals: originalNodeLedger(parsedFile.AstFile),
 			parents:   astParentMap(parsedFile.AstFile),
 			written:   check.Written,
@@ -114,10 +115,9 @@ type FileLineCheck struct {
 
 // lineInvariant carries the replay state shared by the gates below.
 type lineInvariant struct {
-	input     string           // the path of the injected source file
-	fset      *token.FileSet   // the file set the input was parsed in
-	parsed    injectparse.File // the parsed input file (pre-advice)
-	checked   typeCheckResult
+	input     string            // the path of the injected source file
+	fset      *token.FileSet    // the file set the input was parsed in
+	parsed    injectparse.File  // the parsed input file (pre-advice)
 	originals map[ast.Node]bool // every original node of the pre-advice AST
 	parents   map[ast.Node]ast.Node
 	written   []byte // the bytes of the candidate under test
@@ -151,17 +151,11 @@ func originalNodeLedger(file *ast.File) map[ast.Node]bool {
 	return originals
 }
 
-func assertFileLineInvariant(t *testing.T, inj *Injector, inv *lineInvariant) {
+func assertFileLineInvariant(t *testing.T, inj *Injector, res wovenFile, inv *lineInvariant) {
 	t.Helper()
-	input, fset, parsedFile, checked, written := inv.input, inv.fset, inv.parsed, inv.checked, inv.written
+	input, fset, written := inv.input, inv.fset, inv.written
 	originals := inv.originals
-
-	dec := decorator.NewDecoratorWithImports(fset, inj.ImportPath, gotypes.New(checked.Uses))
-	dstFile, err := dec.DecorateFile(parsedFile.AstFile)
-	require.NoError(t, err, "failed to decorate input file")
-
-	res, err := inj.injectFile(t.Context(), parsedFile, dec, dstFile, checked)
-	require.NoError(t, err, "failed to inject file")
+	dec, dstFile := res.decorator, res.tree
 
 	if !res.Modified {
 		// The aspect did not modify the file after all: it must have been written unchanged.
@@ -209,7 +203,7 @@ func assertFileLineInvariant(t *testing.T, inj *Injector, inv *lineInvariant) {
 	assertGeneratedDirectiveEconomy(t, written)
 	inv.genFile = directiveFilename(inv.writtenAs, generatedFilename)
 	inv.outFset = outFset
-	inv.srcNames = lineinfo.LiteralNamesOf(fset, parsedFile.AstFile, inj.ToolchainVersion)
+	inv.srcNames = lineinfo.LiteralNamesOf(fset, inv.parsed.AstFile, inj.ToolchainVersion)
 	inv.outNames = lineinfo.LiteralNamesOf(outFset, outFile, inj.ToolchainVersion)
 	inv.restoredFset = restorer.Fset
 

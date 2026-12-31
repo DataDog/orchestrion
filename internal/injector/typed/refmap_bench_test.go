@@ -47,7 +47,7 @@ func BenchmarkAliasPlanning(b *testing.B) {
 				*refMap = NewReferenceMap(env.nodeMap, env.scopes)
 				refMap.AddImport(file, chain, "strings", "strings")
 				b.StartTimer()
-				refMap.AddSyntheticImports(file)
+				refMap.AddSyntheticImports(file, nil)
 			}
 		})
 	}
