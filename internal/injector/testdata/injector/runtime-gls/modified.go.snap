@@ -20,8 +20,10 @@ type m struct {
 type g struct {
   m *m
 //line <generated>:1
-  __dd_orchestrion_ctx             any
-  __dd_orchestrion_ctx_pending     any
+  __dd_orchestrion_ctx interface {
+  }
+  __dd_orchestrion_ctx_pending interface {
+  }
   __dd_orchestrion_ctx_pending_set bool
 }
 

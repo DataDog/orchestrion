@@ -11,5 +11,8 @@ import (
 
 //line input.go:5
 func printAll(args []any) {
-  fmt.Println( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:6*/ args) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:6*/
+  fmt.Println( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:6*/ args) /*line <generated>:1*/, []interface {
+  }{"woven"})...) /*line input.go:6*/
 }

@@ -170,9 +170,9 @@ func countNode(root dst.Node, target dst.Node) int {
 // declaration, or assignment statement, and every identifier the advice
 // synthesizes carries a non-empty import path. Identifiers inside the moved
 // original expression are excluded, as are the type identifiers rendered from
-// TypeName.AsNode() when the configured type is built-in (allowedTypeName,
-// empty when the configured type is qualified).
-func assertSpreadHygiene(t *testing.T, arg dst.Expr, original dst.Expr, allowedTypeName string) {
+// TypeName.AsNode() when the configured type is built-in (empty interface,
+// or uint8/int32 for byte/rune).
+func assertSpreadHygiene(t *testing.T, arg dst.Expr, original dst.Expr) {
 	t.Helper()
 
 	var bad dst.Node
@@ -189,22 +189,26 @@ func assertSpreadHygiene(t *testing.T, arg dst.Expr, original dst.Expr, allowedT
 		if csor.Node() == dst.Node(original) {
 			return false // the moved original expression is not synthesized
 		}
+		if iface, ok := csor.Node().(*dst.InterfaceType); ok && len(iface.Methods.List) == 0 {
+			// TypeName.AsNode() emits the empty interface instead of `any`.
+			switch csor.Parent().(type) {
+			case *dst.ArrayType, *dst.CompositeLit, *dst.StarExpr:
+				return true
+			}
+		}
 		if id, ok := csor.Node().(*dst.Ident); ok && id.Path == "" {
-			allowed := allowedTypeName != "" && id.Name == allowedTypeName
-			if allowed {
-				// Only type positions rendered by TypeName.AsNode() may be bare.
-				switch parent := csor.Parent().(type) {
-				case *dst.ArrayType:
-					allowed = parent.Elt == dst.Expr(id)
-				case *dst.CompositeLit:
-					allowed = parent.Type == dst.Expr(id)
-				default:
-					allowed = false
-				}
+			allowed := false
+			switch csor.Parent().(type) {
+			case *dst.ArrayType:
+				// byte→uint8 and rune→int32 use unqualified idents in type position.
+				allowed = id.Name == "uint8" || id.Name == "int32"
+			case *dst.CompositeLit:
+				allowed = id.Name == "uint8" || id.Name == "int32"
 			}
 			require.True(t, allowed,
 				"the spread rewrite must not synthesize the unqualified identifier %q; only "+
-					"import-path-qualified identifiers and the configured type name are allowed", id.Name)
+					"import-path-qualified identifiers and built-in types rendered without shadowable "+
+					"names are allowed", id.Name)
 		}
 		return true
 	}, nil)
@@ -749,7 +753,7 @@ func f() { sink(source()...) }
 			res := env.apply(t, adv, matchByCallee("sink"))
 			require.Len(t, res, 1)
 			require.NoError(t, res[0].err)
-			assertSpreadHygiene(t, call.Args[len(call.Args)-1], orig, "")
+			assertSpreadHygiene(t, call.Args[len(call.Args)-1], orig)
 		})
 
 		t.Run("BuiltinType", func(t *testing.T) {
@@ -763,7 +767,7 @@ func f() { sink(source()...) }
 			res := env.apply(t, adv, matchByCallee("sink"))
 			require.Len(t, res, 1)
 			require.NoError(t, res[0].err)
-			assertSpreadHygiene(t, call.Args[len(call.Args)-1], orig, "any")
+			assertSpreadHygiene(t, call.Args[len(call.Args)-1], orig)
 		})
 	})
 }

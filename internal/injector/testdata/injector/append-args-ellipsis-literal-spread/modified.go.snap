@@ -8,9 +8,18 @@ import __orchestrion_slices "slices"
 func sink(vals ...any) {}
 
 func printAll() {
-  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:6*/ nil) /*line <generated>:1*/, []any{"woven"})...)
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:6*/ nil) /*line <generated>:1*/, []interface {
+  }{"woven"})...)
 //line input.go:7
-  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:7*/ []any{}) /*line <generated>:1*/, []any{"woven"})...)
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:7*/ []any{}) /*line <generated>:1*/, []interface {
+  }{"woven"})...)
 //line input.go:8
-  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:8*/ []any{1, 2}) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:8*/
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:8*/ []any{1, 2}) /*line <generated>:1*/, []interface {
+  }{"woven"})...) /*line input.go:8*/
 }

@@ -22,5 +22,8 @@ func helper3(xs []int) bool {
 func printAll(args []any) {
   slices := "shadowed"
   _ = slices
-  fmt.Println( /*line <generated>:1*/ __orchestrion_slices2.Concat[[]any](__orchestrion_slices2.Clone[[]any]( /*line input.go:23*/ args) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:23*/
+  fmt.Println( /*line <generated>:1*/ __orchestrion_slices2.Concat[[]interface {
+  }](__orchestrion_slices2.Clone[[]interface {
+  }]( /*line input.go:23*/ args), /*line <generated>:1*/ []interface {
+  }{"woven"})...) /*line input.go:23*/
 }

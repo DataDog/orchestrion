@@ -7,6 +7,7 @@ package typed
 
 import (
 	"fmt"
+	"go/types"
 	"regexp"
 
 	"github.com/dave/dst"
@@ -119,13 +120,47 @@ func (n TypeName) MatchesDefinition(node dst.Expr, importPath string) bool {
 
 // AsNode converts the TypeName back into a dst.Expr AST node.
 // Useful for generating code that refers to this type.
+//
+// Built-in types are emitted with spellings that cannot be shadowed by a local
+// variable in the caller's scope (see issue #957). Predeclared types without an
+// alternate spelling (for example bool or int) are still emitted as bare
+// identifiers.
 func (n *TypeName) AsNode() dst.Expr {
+	expr := n.asTypeExpr()
+	if n.Pointer {
+		return &dst.StarExpr{X: expr}
+	}
+	return expr
+}
+
+func (n *TypeName) asTypeExpr() dst.Expr {
+	if n.ImportPath == "" {
+		if expr, ok := unshadowableBuiltinTypeExpr(n.Name); ok {
+			return expr
+		}
+	}
 	ident := dst.NewIdent(n.Name)
 	ident.Path = n.ImportPath
-	if n.Pointer {
-		return &dst.StarExpr{X: ident}
-	}
 	return ident
+}
+
+// unshadowableBuiltinTypeExpr returns a dst.Expr for a predeclared type name
+// that does not rely on an identifier a local variable can shadow in the
+// caller's scope.
+func unshadowableBuiltinTypeExpr(name string) (dst.Expr, bool) {
+	if types.Universe.Lookup(name) == nil {
+		return nil, false
+	}
+	switch name {
+	case "any":
+		return &dst.InterfaceType{Methods: &dst.FieldList{}}, true
+	case "byte":
+		return dst.NewIdent("uint8"), true
+	case "rune":
+		return dst.NewIdent("int32"), true
+	default:
+		return nil, false
+	}
 }
 
 // Hash contributes the TypeName's properties to a fingerprint hasher.

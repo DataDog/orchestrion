@@ -13,5 +13,8 @@ func two() (any, any) { return 1, 2 }
 
 func printAll(xs []any) {
   sink(two())
-  sinkControl( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:11*/ xs) /*line <generated>:1*/, []any{"woven"})...) /*line input.go:11*/
+  sinkControl( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:11*/ xs) /*line <generated>:1*/, []interface {
+  }{"woven"})...) /*line input.go:11*/
 }

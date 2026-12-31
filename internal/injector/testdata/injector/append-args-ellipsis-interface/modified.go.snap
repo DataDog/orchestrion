@@ -12,5 +12,8 @@ func sink(vals ...any) {}
 func typedNil() any { return (*P)(nil) }
 
 func printAll(args []any) {
-  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:10*/ args) /*line <generated>:1*/, []any{typedNil()})...) /*line input.go:10*/
+  sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:10*/ args) /*line <generated>:1*/, []interface {
+  }{typedNil()})...) /*line input.go:10*/
 }

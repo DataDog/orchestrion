@@ -10,7 +10,10 @@ import (
 //line input.go:3
 var args = []any{1, 2}
 
-var v = sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:5*/ args) /*line <generated>:1*/, []any{__orchestrion_optlib.Woven})...)
+var v = sink( /*line <generated>:1*/ __orchestrion_slices.Concat[[]interface {
+}](__orchestrion_slices.Clone[[]interface {
+}]( /*line input.go:5*/ args) /*line <generated>:1*/, []interface {
+}{__orchestrion_optlib.Woven})...)
 
 //line input.go:7
 func sink(vals ...any) []any { return vals }

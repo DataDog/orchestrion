@@ -11,7 +11,10 @@ import (
 
 //line input.go:5
 func anySpelled(args []any) {
-  optlib.SinkAny( /*line <generated>:1*/ __orchestrion_slices.Concat[[]optlib.AnyAlias](__orchestrion_slices.Clone[[]optlib.AnyAlias](__orchestrion_slices.Concat[[]any](__orchestrion_slices.Clone[[]any]( /*line input.go:6*/ args) /*line <generated>:1*/, []any{1})), []optlib.AnyAlias{"two"})...) /*line input.go:6*/
+  optlib.SinkAny( /*line <generated>:1*/ __orchestrion_slices.Concat[[]optlib.AnyAlias](__orchestrion_slices.Clone[[]optlib.AnyAlias](__orchestrion_slices.Concat[[]interface {
+  }](__orchestrion_slices.Clone[[]interface {
+  }]( /*line input.go:6*/ args) /*line <generated>:1*/, []interface {
+  }{1})), []optlib.AnyAlias{"two"})...) /*line input.go:6*/
 }
 
 //line input.go:9

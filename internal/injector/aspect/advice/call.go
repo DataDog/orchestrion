@@ -98,8 +98,8 @@ func (a *appendArgs) Apply(ctx context.AdviceContext) (bool, error) {
 	//     function, so it can neither capture a name the templates use nor be
 	//     broken by a caller-scope shadow. Its only references are the slices
 	//     package and the configured type, and import management chooses their
-	//     names. An unqualified configured type resolves in the caller's scope,
-	//     as before.
+	//     names. A built-in configured type is rendered without a shadowable name
+	//     (see typed.TypeName.AsNode).
 	lastIdx := len(call.Args) - 1
 	arrayType := func() *dst.ArrayType { return &dst.ArrayType{Elt: a.TypeName.AsNode()} }
 	qualified := func(name string) *dst.Ident { return &dst.Ident{Name: name, Path: "slices"} }
