@@ -6,6 +6,7 @@
 package injector_test
 
 import (
+	"bytes"
 	gocontext "context"
 	"fmt"
 	"go/ast"
@@ -27,6 +28,7 @@ import (
 	"github.com/DataDog/orchestrion/internal/injector/aspect"
 	"github.com/DataDog/orchestrion/internal/injector/aspect/context"
 	"github.com/DataDog/orchestrion/internal/injector/typed"
+	"github.com/DataDog/orchestrion/internal/retrytest"
 	"github.com/DataDog/orchestrion/internal/yaml"
 	"github.com/dave/dst"
 	"github.com/stretchr/testify/assert"
@@ -358,12 +360,26 @@ func setupInjector(t *testing.T, src string, importPath string) (injector.Inject
 func runGo(t *testing.T, dir string, args ...string) {
 	t.Helper()
 
-	cmd := exec.Command("go", args...)
-	cmd.Dir = dir
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	require.NoError(t, cmd.Run(), "failed running go %s", strings.Join(args, " "))
+	require.NoError(t, runGoRetry(t, dir, args...), "failed running go %s", strings.Join(args, " "))
+}
+
+// runGoRetry runs `go args...` in dir and retries transient module download
+// failures. Fixture modules have no go.sum of their own, so the go command
+// asks sum.golang.org and the module proxy for checksums and archives.
+func runGoRetry(t *testing.T, dir string, args ...string) error {
+	t.Helper()
+
+	label := "go " + strings.Join(args, " ")
+	return retrytest.Do(t.Logf, label, func() (string, error) {
+		var stderr bytes.Buffer
+		cmd := exec.Command("go", args...)
+		cmd.Dir = dir
+		cmd.Stdin = os.Stdin
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
+		err := cmd.Run()
+		return stderr.String(), err
+	})
 }
 
 // writeLocalModule creates a local module at dir with the given module path and files.

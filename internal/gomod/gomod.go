@@ -103,26 +103,38 @@ func commandEnv(base []string) []string {
 // RunGet executes the `go get <modSpecs...>` subcommand with the provided
 // module specifications on the designated `go.mod` file.
 func RunGet(ctx context.Context, modfile string, modSpecs ...string) error {
+	var stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "go", "get", "-modfile", modfile)
 	cmd.Args = append(cmd.Args, modSpecs...)
 	cmd.Env = commandEnv(os.Environ())
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
+	if err := cmd.Run(); err != nil {
+		// Include the subprocess stderr in the returned error, so callers can
+		// classify the failure (for example, a transient module fetch error).
+		return fmt.Errorf("%w: %s", err, stderr.String())
+	}
+	return nil
 }
 
 // Run executes the `go mod <command> <args...>` subcommand with the
 // provided arguments on the designated `go.mod` file, sending standard output
 // to the provided writer.
 func Run(ctx context.Context, command string, modfile string, stdout io.Writer, args ...string) error {
+	var stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, "go", "mod", command, "-modfile", modfile)
 	cmd.Args = append(cmd.Args, args...)
 	cmd.Env = commandEnv(os.Environ())
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	cmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
+	if err := cmd.Run(); err != nil {
+		// Include the subprocess stderr in the returned error, so callers can
+		// classify the failure (for example, a transient module fetch error).
+		return fmt.Errorf("%w: %s", err, stderr.String())
+	}
+	return nil
 }
 
 // RunEdit makes the specified changes to the `go.mod` file, then runs `go mod tidy` if needed.

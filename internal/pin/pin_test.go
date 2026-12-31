@@ -21,11 +21,30 @@ import (
 	"github.com/DataDog/orchestrion/internal/gomod"
 	"github.com/DataDog/orchestrion/internal/injector/config"
 	"github.com/DataDog/orchestrion/internal/integrations"
+	"github.com/DataDog/orchestrion/internal/retrytest"
 	"github.com/DataDog/orchestrion/internal/version"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/mod/semver"
 )
+
+// pinOrchestrion runs [PinOrchestrion] and retries when a module download
+// fails with a transient network error. Fixture modules have no go.sum of
+// their own, so the go command asks sum.golang.org and the module proxy for
+// checksums and archives.
+func pinOrchestrion(ctx context.Context, t *testing.T, opts Options) error {
+	t.Helper()
+
+	return retrytest.Do(t.Logf, "PinOrchestrion", func() (string, error) {
+		err := PinOrchestrion(ctx, opts)
+		if err == nil {
+			return "", nil
+		}
+		// gomod.Run and RunGet include the subprocess stderr in their errors, so
+		// the diagnostic reaches the classifier.
+		return err.Error(), err
+	})
+}
 
 func TestPin(t *testing.T) {
 	ctx := context.Background()
@@ -40,7 +59,7 @@ func TestPin(t *testing.T) {
 		chdir(t, tmp)
 
 		var out, errOut bytes.Buffer
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: &out, ErrWriter: &errOut}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: &out, ErrWriter: &errOut}))
 
 		assert.FileExists(t, filepath.Join(tmp, config.FilenameOrchestrionToolGo))
 		assert.FileExists(t, filepath.Join(tmp, "go.sum"))
@@ -93,7 +112,7 @@ func main() {}
 		require.NoError(t, gomod.Run(ctx, "tidy", filepath.Join(tmp, "go.mod"), io.Discard))
 
 		// WHEN
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: io.Discard, ErrWriter: io.Discard}))
 
 		// THEN
 		data, err := gomod.Parse(ctx, filepath.Join(tmp, "go.mod"))
@@ -112,7 +131,7 @@ func main() {}
 		tmp := scaffold(t, map[string]string{"github.com/DataDog/orchestrion": "v0.9.3"})
 		chdir(t, tmp)
 
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: io.Discard, ErrWriter: io.Discard}))
 
 		assert.FileExists(t, filepath.Join(tmp, config.FilenameOrchestrionToolGo))
 		assert.FileExists(t, filepath.Join(tmp, "go.sum"))
@@ -128,7 +147,7 @@ func main() {}
 		tmp := scaffold(t, make(map[string]string))
 		chdir(t, tmp)
 
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true}))
 
 		content, err := os.ReadFile(filepath.Join(tmp, config.FilenameOrchestrionToolGo))
 		require.NoError(t, err)
@@ -147,7 +166,7 @@ func main() {}
 		tmp := scaffold(t, map[string]string{"github.com/digitalocean/sample-golang": "v0.0.0-20240904143939-1e058723dcf4"})
 		chdir(t, tmp)
 
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true}))
 
 		data, err := gomod.Parse(ctx, filepath.Join(tmp, "go.mod"))
 		require.NoError(t, err)
@@ -162,7 +181,7 @@ func main() {}
 		})
 		chdir(t, tmp)
 
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true}))
 
 		data, err := gomod.Parse(ctx, filepath.Join(tmp, "go.mod"))
 		require.NoError(t, err)
@@ -205,7 +224,7 @@ import (
 `), 0o644))
 
 		var out, errOut bytes.Buffer
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: &out, ErrWriter: &errOut, NoGenerate: true}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: &out, ErrWriter: &errOut, NoGenerate: true}))
 
 		assert.NotContains(t, out.String(), "unnecessary import")
 		assert.NotContains(t, errOut.String(), "note: keeping")
@@ -224,7 +243,7 @@ import (
 		require.NoError(t, os.WriteFile(filepath.Join(tmp, "go.work"), []byte("go "+runtime.Version()[2:]+"\n\nuse .\n"), 0o644))
 		chdir(t, tmp)
 
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: io.Discard, ErrWriter: io.Discard}))
 
 		assert.FileExists(t, filepath.Join(tmp, config.FilenameOrchestrionToolGo))
 	})
@@ -300,7 +319,7 @@ replace %s => ./fakeB
 		// disk before pruning runs), so we must observe the prune decision via
 		// the message `pruneImport` prints, not by re-reading the tool file.
 		var out bytes.Buffer
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: &out, ErrWriter: io.Discard}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: &out, ErrWriter: io.Discard}))
 
 		assert.NotContains(t, out.String(), fakeModule, "the workspace-replaced (configured) copy must win, so this import must not be pruned")
 	})
@@ -338,7 +357,7 @@ func main() { fmt.Println(uuid.NewString()) }
 		require.NoError(t, gomod.Run(ctx, "edit", modfile, io.Discard, "-require=github.com/DataDog/orchestrion@"+rawTag))
 
 		// WHEN
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: io.Discard, ErrWriter: io.Discard}))
 
 		// THEN: `vendor/` must be left consistent with `go.mod`, or the `go
 		// build -mod vendor` that normally follows `orchestrion pin` would fail
@@ -383,7 +402,7 @@ func main() { fmt.Println(uuid.NewString()) }
 		require.NoError(t, gomod.Run(ctx, "edit", modfile, io.Discard, "-require=github.com/DataDog/orchestrion@"+rawTag))
 
 		// WHEN
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: io.Discard, ErrWriter: io.Discard}))
 
 		// THEN
 		modulesTxt, err := os.ReadFile(filepath.Join(tmp, "vendor", "modules.txt"))
@@ -411,7 +430,7 @@ import (
 `), 0o644))
 		chdir(t, tmp)
 
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true}))
 
 		content, err := os.ReadFile(filepath.Join(tmp, config.FilenameOrchestrionToolGo))
 		require.NoError(t, err)
@@ -437,7 +456,7 @@ import (
 `), 0o644))
 		chdir(t, tmp)
 
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true, NoPrune: true}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true, NoPrune: true}))
 
 		content, err := os.ReadFile(filepath.Join(tmp, config.FilenameOrchestrionToolGo))
 		require.NoError(t, err)
@@ -468,7 +487,7 @@ import (
 `), 0o644))
 		chdir(t, tmp)
 
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true, NoPrune: true}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true, NoPrune: true}))
 
 		content, err := os.ReadFile(filepath.Join(tmp, config.FilenameOrchestrionToolGo))
 		require.NoError(t, err)
@@ -507,7 +526,7 @@ import (
 `), 0o644))
 		chdir(t, tmp)
 
-		require.NoError(t, PinOrchestrion(ctx, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true}))
+		require.NoError(t, pinOrchestrion(ctx, t, Options{Writer: io.Discard, ErrWriter: io.Discard, NoGenerate: true}))
 
 		content, err := os.ReadFile(filepath.Join(tmp, config.FilenameOrchestrionToolGo))
 		require.NoError(t, err)
