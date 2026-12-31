@@ -67,6 +67,11 @@ type ResolveRequest struct {
 	AuthoritativeTarget string `json:"authoritativeTarget,omitempty"`
 	// ReverseVariantFlavor preserves the stable reverse-universe identity while its temporary environment path is canonicalized out.
 	ReverseVariantFlavor string `json:"reverseVariantFlavor,omitempty"`
+	// IncludeSyntheticImporters asks a test variant resolution to also return the packages the
+	// nested build compiled for the tests of the package under test that import the pattern. Each
+	// pattern is built with an overlay of its own, so importers from different patterns cannot be
+	// combined.
+	IncludeSyntheticImporters bool `json:"includeSyntheticImporters,omitempty"`
 
 	// Fields set by canonicalization
 	resolveParentID    string // The value of the [envVarParentID] environment variable

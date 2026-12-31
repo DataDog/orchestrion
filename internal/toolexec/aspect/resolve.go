@@ -29,6 +29,17 @@ func resolvePackageFilesForTest(ctx context.Context, importPath string, testVari
 	return resolvePackageFilesRequest(ctx, importPath, packageResolveOptions{testVariantFor: testVariantFor, workDir: workDir})
 }
 
+// resolvePackageFilesForTestImporters resolves a synthetic dependency for the tests of
+// the package under test and also returns the packages that import the dependency. The
+// caller needs them to replace the importer archives that reference the test variants.
+func resolvePackageFilesForTestImporters(ctx context.Context, importPath string, testVariantFor string, workDir string) (_ pkgs.ResolveResponse, err error) {
+	return resolvePackageFilesRequest(ctx, importPath, packageResolveOptions{
+		testVariantFor:            testVariantFor,
+		includeSyntheticImporters: true,
+		workDir:                   workDir,
+	})
+}
+
 func resolveReversePackageFilesForTest(ctx context.Context, importPath string, testVariantFor string, authoritativeTarget string, workDir string) (_ pkgs.ResolveResponse, err error) {
 	return resolvePackageFilesRequest(ctx, importPath, packageResolveOptions{
 		testVariantFor:      testVariantFor,
@@ -39,10 +50,11 @@ func resolveReversePackageFilesForTest(ctx context.Context, importPath string, t
 }
 
 type packageResolveOptions struct {
-	testVariantFor      string
-	authoritativeTarget string
-	reverse             bool
-	workDir             string
+	testVariantFor            string
+	authoritativeTarget       string
+	reverse                   bool
+	includeSyntheticImporters bool
+	workDir                   string
 }
 
 func resolvePackageFilesRequest(ctx context.Context, importPath string, options packageResolveOptions) (_ pkgs.ResolveResponse, err error) {
@@ -65,6 +77,7 @@ func resolvePackageFilesRequest(ctx context.Context, importPath string, options 
 	req.TestVariantFor = options.testVariantFor
 	req.ReverseTestVariant = options.reverse
 	req.AuthoritativeTarget = options.authoritativeTarget
+	req.IncludeSyntheticImporters = options.includeSyntheticImporters
 	if options.workDir != "" {
 		// Nest the future GOTMPDIR under this $WORK directory, so that builds with `-work` are nested,
 		// and the root work tree contains all child work trees involved in resolutions.
@@ -111,6 +124,25 @@ func newTestTargetProvenanceResolver(ctx context.Context, testVariantFor string,
 		cached = &selected
 		return selected, nil
 	}
+}
+
+// importerRebuilt reports whether the importing archive was built against the
+// archives selected for the tests of the package under test. Such an importer may
+// use test-variant archives for its synthetic dependencies.
+func importerRebuilt(importPath string, archive string, testVariantFor string, variantArchives map[string]string, deps pkgs.ResolveResponse) bool {
+	if testVariantFor == "" {
+		return false
+	}
+	if variantArchives[importPath] == archive {
+		return true
+	}
+	if importPath == testVariantFor+".test" {
+		// The generated test main is compiled with the import configuration that
+		// this package resolved for the test binary.
+		return true
+	}
+	selected, found := deps[importPath]
+	return found && selected.ForTest == testVariantFor
 }
 
 func rejectSatisfiedSyntheticDependency(parent string, dependency string, testVariantFor string, kind linkdeps.DependencyKind, selected pkgs.ResolvedArchive) error {

@@ -29,6 +29,11 @@ type (
 	ResolvedArchive struct {
 		ExportFile string `json:"exportFile"`
 		ForTest    string `json:"forTest,omitempty"`
+		// Importer marks an archive that the nested build compiled for a package
+		// that imports the synthetic dependency, such as the external test package
+		// of the package under test. Its archive references the test-variant archives
+		// and must be replaced together with them.
+		Importer bool `json:"importer,omitempty"`
 	}
 	// ResolveResponse maps package import paths to their resolved export archives.
 	ResolveResponse map[string]ResolvedArchive
@@ -64,6 +69,7 @@ func (s *service) resolve(ctx context.Context, req *ResolveRequest) (ResolveResp
 
 		ordinaryReq := *req
 		ordinaryReq.TestVariantFor = ""
+		ordinaryReq.IncludeSyntheticImporters = false
 		ordinaryHash, err := ordinaryReq.hash()
 		if err != nil {
 			return resolvedPackageSet{}, err

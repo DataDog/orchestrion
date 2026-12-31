@@ -64,6 +64,58 @@ func TestRejectSatisfiedSyntheticDependency(t *testing.T) {
 	require.NoError(t, rejectSatisfiedSyntheticDependency(target, target, target, linkdeps.RelocationDependency, variant))
 }
 
+func TestSelectImporters(t *testing.T) {
+	const target = "example.com/subject"
+	const externalTest = target + "_test"
+	importer := pkgs.ResolveResponse{
+		externalTest: {ExportFile: "/external.a", ForTest: target, Importer: true},
+	}
+
+	roots := make(map[string]string)
+	require.NoError(t, selectImporters(importer, "example.com/one", target, roots))
+	assert.Equal(t, map[string]string{externalTest: "example.com/one"}, roots)
+
+	// The same dependency resolving again is not a conflict.
+	require.NoError(t, selectImporters(importer, "example.com/one", target, roots))
+
+	// A second dependency would select its own overlay of the same importer.
+	err := selectImporters(importer, "example.com/two", target, roots)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "example.com/one")
+	assert.Contains(t, err.Error(), "example.com/two")
+
+	// Archives that are not importers do not conflict.
+	require.NoError(t, selectImporters(pkgs.ResolveResponse{
+		"example.com/other": {ExportFile: "/other.a", ForTest: target},
+	}, "example.com/three", target, roots))
+}
+
+func TestImporterRebuilt(t *testing.T) {
+	const target = "example.com/subject"
+	const externalTest = target + "_test"
+	variant := pkgs.ResolvedArchive{ExportFile: "/variant.a", ForTest: target}
+
+	// A resolution that rebuilt the importer itself against the test variant.
+	assert.True(t, importerRebuilt(externalTest, "/outer.a", target, nil, pkgs.ResolveResponse{
+		externalTest: variant,
+	}))
+	// An archive that was already replaced by a rebuilt one.
+	assert.True(t, importerRebuilt(externalTest, "/rebuilt.a", target, map[string]string{
+		externalTest: "/rebuilt.a",
+	}, nil))
+	// The generated test main is compiled with the resolved import configuration.
+	assert.True(t, importerRebuilt(target+".test", "/testmain.a", target, nil, nil))
+	// Nothing was rebuilt for the importer.
+	assert.False(t, importerRebuilt(externalTest, "/outer.a", target, nil, pkgs.ResolveResponse{
+		"example.com/other": variant,
+	}))
+	assert.False(t, importerRebuilt(externalTest, "/outer.a", target, nil, nil))
+	// Without a package under test there are no test variants.
+	assert.False(t, importerRebuilt(externalTest, "/outer.a", "", nil, pkgs.ResolveResponse{
+		externalTest: variant,
+	}))
+}
+
 func TestMergeResolvedArchivesRejectsWrongVariantTarget(t *testing.T) {
 	reg := importcfg.ImportConfig{PackageFile: make(map[string]string)}
 	_, err := mergeResolvedArchives(&reg, pkgs.ResolveResponse{

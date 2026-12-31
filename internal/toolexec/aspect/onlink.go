@@ -82,6 +82,7 @@ func (w Weaver) OnLink(ctx context.Context, cmd *proxy.LinkCommand) (err error) 
 	}
 	sort.Slice(queue, less)
 	processed := make(map[archiveWork]bool)
+	importerRoots := make(map[string]string)
 	resolveTestTargetProvenance := newTestTargetProvenanceResolver(ctx, testVariantFor, cmd.WorkDir)
 	for len(queue) > 0 {
 		item := queue[0]
@@ -123,13 +124,18 @@ func (w Weaver) OnLink(ctx context.Context, cmd *proxy.LinkCommand) (err error) 
 			}
 
 			log.Trace().Str("import-path", depPath).Msg("Resolving " + linkdeps.Filename + " dependency")
-			deps, err := resolvePackageFilesForTest(ctx, depPath, testVariantFor, cmd.WorkDir)
+			deps, err := resolveSyntheticDependency(ctx, pendingLinkDep{path: depPath, parent: item.importPath, kind: kind}, testVariantFor, cmd.WorkDir)
 			if err != nil {
 				return fmt.Errorf("resolving %q: %w", depPath, err)
 			}
-			requiresRebuild := kind == linkdeps.ImportDependency
-			if err := rejectResolvedSyntheticVariantDependency(item.importPath, depPath, testVariantFor, requiresRebuild, deps); err != nil {
+			if err := selectImporters(deps, depPath, testVariantFor, importerRoots); err != nil {
 				return err
+			}
+			requiresRebuild := kind == linkdeps.ImportDependency
+			if !importerRebuilt(item.importPath, item.archive, testVariantFor, variantArchives, deps) {
+				if err := rejectResolvedSyntheticVariantDependency(item.importPath, depPath, testVariantFor, requiresRebuild, deps); err != nil {
+					return err
+				}
 			}
 			updates, err := mergeResolvedArchives(&reg, deps, testVariantFor)
 			if err != nil {

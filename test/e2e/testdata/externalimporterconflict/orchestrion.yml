@@ -1,0 +1,23 @@
+%YAML 1.1
+---
+meta:
+  name: external-test-injection
+  description: |-
+    Injects two dependencies on packages that both depend on the instrumented one,
+    from a call site in the external test package of the instrumented package.
+
+aspects:
+  - id: victim.Work call
+    join-point:
+      function-call: example.com/externalconflict/victim.Work
+    advice:
+      - wrap-expression:
+          imports:
+            tracer: example.com/externalconflict/tracer
+            tracer2: example.com/externalconflict/tracer2
+          template: |-
+            func() string {
+              tracer.Trace()
+              tracer2.Trace()
+              return {{ . }}
+            }()

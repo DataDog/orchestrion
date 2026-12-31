@@ -67,6 +67,7 @@ func (s *service) resolveReverseTestVariant(ctx context.Context, req *ResolveReq
 	ordinaryReq.TestVariantFor = ""
 	ordinaryReq.ReverseTestVariant = false
 	ordinaryReq.AuthoritativeTarget = ""
+	ordinaryReq.IncludeSyntheticImporters = false
 	ordinaryHash, err := ordinaryReq.hash()
 	if err != nil {
 		return resolvedPackageSet{}, err
