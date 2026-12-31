@@ -45,7 +45,7 @@ func (i *functionCall) Matches(ctx context.AspectContext) bool {
 		return false
 	}
 
-	callee := call.Fun
+	callee := context.UnwrapParenExprs(call.Fun)
 	if target, ok := context.InstantiatedFunctionTarget(ctx, callee); ok {
 		callee = *target
 	}

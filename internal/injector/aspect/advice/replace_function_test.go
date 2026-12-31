@@ -34,6 +34,7 @@ func Any1[A any](a A) A                         { return a }
 func Num1[A ~int](a A) A                        { return a }
 func Ptr2[A, B any](a A) *B                     { return nil }
 func Plain(a int) int                           { return a }
+func PlainR(a int) int                          { return a }
 func Zero() int                                { return 0 }
 
 var handlers = []func() int{func() int { return 0 }}
@@ -181,6 +182,34 @@ func TestReplaceFunctionTypeArgs(t *testing.T) {
 			callee:     "Plain",
 			target:     "F",
 			wantCallee: "F",
+		},
+		{
+			name:       "parenthesized non-generic callee",
+			src:        "\nfunc Use() int { return (Plain)(1) }\n",
+			callee:     "(Plain)",
+			target:     "PlainR",
+			wantCallee: "(PlainR)",
+		},
+		{
+			name:       "nested parenthesized non-generic callee",
+			src:        "\nfunc Use() int { return ((Plain))(1) }\n",
+			callee:     "((Plain))",
+			target:     "PlainR",
+			wantCallee: "((PlainR))",
+		},
+		{
+			name:       "parenthesized instantiated callee",
+			src:        "\nfunc Use() int { return (F[int])(1) }\n",
+			callee:     "(F[int])",
+			target:     "FR",
+			wantCallee: "(FR[int])",
+		},
+		{
+			name:       "nested parenthesized instantiated callee",
+			src:        "\nfunc Use() int { return ((F[int]))(1) }\n",
+			callee:     "((F[int]))",
+			target:     "FR",
+			wantCallee: "((FR[int]))",
 		},
 	}
 

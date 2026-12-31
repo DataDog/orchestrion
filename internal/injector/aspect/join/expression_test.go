@@ -423,7 +423,17 @@ func Use() int {
 	return (Plain)(1)
 }
 `,
-			expected: map[string]bool{"(Plain)": false},
+			expected: map[string]bool{"(Plain)": true},
+		},
+		{
+			name:   "nested parenthesized non-generic callee",
+			symbol: "Plain",
+			src: `
+func Use() int {
+	return ((Plain))(1)
+}
+`,
+			expected: map[string]bool{"((Plain))": true},
 		},
 		{
 			name:   "parenthesized instantiated callee",
@@ -433,7 +443,17 @@ func Use() int {
 	return (F[int])(1)
 }
 `,
-			expected: map[string]bool{"(F[int])": false},
+			expected: map[string]bool{"(F[int])": true},
+		},
+		{
+			name:   "nested parenthesized instantiated callee",
+			symbol: "F",
+			src: `
+func Use() int {
+	return ((F[int]))(1)
+}
+`,
+			expected: map[string]bool{"((F[int]))": true},
 		},
 		{
 			name:   "parenthesized indexed slice of functions",

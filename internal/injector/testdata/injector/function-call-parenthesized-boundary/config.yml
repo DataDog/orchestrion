@@ -1,10 +1,9 @@
 %YAML 1.1
 ---
-# Parenthesized callees stay outside the function-call join point, with
-# or without explicit type arguments, and so do calls through a
-# parenthesized slice of functions. Ctl is the
-# positive control that proves the aspect is live, so the missing wraps
-# are meaningful non-matches.
+# Parenthesized callees match function-call join points with or without
+# explicit type arguments. Calls through a parenthesized slice of functions
+# still do not match a bare function-call on the slice name. Ctl is the
+# positive control that proves the aspect is live.
 aspects:
   - join-point:
       one-of:
